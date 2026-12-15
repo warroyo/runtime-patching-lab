@@ -1,0 +1,84 @@
+# Builds each app volume in pipeline/app-src/<image> and pins the new digest in
+# every app that uses it. This is the "restage" path: it runs when the app's
+# own code or dependencies change, never for a runtime patch.
+name: app-volumes
+
+on:
+  push:
+    branches: [main]
+    paths: ["pipeline/app-src/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: app-volumes
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      max-parallel: 1   # each job commits to main
+      matrix:
+        image: [hello, numpy-api]
+    env:
+      IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
+      SOURCE_DATE_EPOCH: "0"   # reproducible: unchanged source = unchanged digest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      # Dependencies resolve against the runtime line the app runs on: read the
+      # line from an app that uses this image, then the line's image from the
+      # platform pointer.
+      - name: Resolve runtime line
+        id: runtime
+        run: |
+          app=$(grep -lE "newName: ${IMAGE}$" pipeline/apps/*/kustomization.yaml | head -1 | xargs dirname)
+          line=$(yq '.app.runtime' "$app/app.yaml")
+          echo "image=$(yq ".data[\"$line\"]" pipeline/platform/runtimes.yaml)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: pipeline/app-src/${{ matrix.image }}
+          file: pipeline/app-src/${{ matrix.image }}/Containerfile
+          build-args: RUNTIME=${{ steps.runtime.outputs.image }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          provenance: false
+          outputs: type=image,name=${{ env.IMAGE }},push=true,rewrite-timestamp=true
+
+      # Scan the app volume on its own: findings here belong to the app team.
+      # The runtime image is scanned (and patched) by the platform.
+      - name: Scan app volume
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}@${{ steps.build.outputs.digest }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          exit-code: "0"
+
+      - name: Pin the new digest in every app that uses it
+        run: |
+          for k in $(grep -lE "newName: ${IMAGE}$" pipeline/apps/*/kustomization.yaml); do
+            yq -i "(.images[] | select(.newName == \"${IMAGE}\")).digest = \"${{ steps.build.outputs.digest }}\"" "$k"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add pipeline/apps
+          git diff --cached --quiet && { echo "digest unchanged"; exit 0; }
+          git commit -m "apps: ${{ matrix.image }} volume ${{ steps.build.outputs.digest }}"
+          git pull --rebase origin main
+          git push origin HEAD:main

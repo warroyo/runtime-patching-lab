@@ -1,0 +1,19 @@
+# The platform's own pieces: namespaces, the runtime pointer as a ConfigMap,
+# and the runtime policy.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform
+  namespace: platform-9pq9n
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/warroyo/runtime-patching-lab.git
+    targetRevision: main
+    path: pipeline/platform
+  destination:
+    name: brewlet-test
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true

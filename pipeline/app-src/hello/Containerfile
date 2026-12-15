@@ -1,0 +1,5 @@
+# App volume: no OS, no interpreter. The image root is mounted at the
+# volume's mountPath (/app), so files go at /.
+ARG RUNTIME
+FROM scratch
+COPY main.py /main.py

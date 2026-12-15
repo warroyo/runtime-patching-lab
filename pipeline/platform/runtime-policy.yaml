@@ -1,0 +1,59 @@
+# Apps never name a runtime image. In a managed namespace, every Deployment
+# must name a runtime line, and its "app" container must run a digest-pinned
+# image from that line's repository (the pointer ConfigMap is the param).
+#
+# It checks the repository, not the exact digest: during a rollout the pointer
+# ConfigMap and the apps sync separately, and an exact match would reject apps
+# that sync first. The exact digest comes from GitOps; the fleet view shows drift.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: runtime-from-platform
+spec:
+  failurePolicy: Fail
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    namespaceSelector:
+      matchLabels:
+        runtime.example.com/managed: "true"
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments"]
+  variables:
+    - name: line
+      expression: >-
+        has(object.metadata.labels) && 'runtime.example.com/line' in object.metadata.labels
+        ? object.metadata.labels['runtime.example.com/line'] : ''
+    - name: platformRepo
+      expression: >-
+        variables.line in params.data
+        ? params.data[variables.line].split('@')[0].substring(0, params.data[variables.line].split('@')[0].lastIndexOf(':'))
+        : ''
+    - name: apps
+      expression: object.spec.template.spec.containers.filter(c, c.name == 'app')
+  validations:
+    - expression: variables.line != ''
+      message: "Deployments here must set the label runtime.example.com/line"
+    - expression: variables.platformRepo != ''
+      messageExpression: "'unknown runtime line: ' + variables.line"
+    - expression: variables.apps.all(c, c.image.contains('@sha256:'))
+      messageExpression: "'container app must be digest-pinned by the platform (line ' + variables.line + ')'"
+    - expression: >-
+        variables.apps.all(c, c.image.split('@')[0].substring(0, c.image.split('@')[0].lastIndexOf(':')) == variables.platformRepo)
+      messageExpression: "'container app must run the platform runtime for ' + variables.line + ' (' + variables.platformRepo + ')'"
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: runtime-from-platform
+spec:
+  policyName: runtime-from-platform
+  validationActions: ["Deny"]
+  paramRef:
+    name: platform-runtimes
+    namespace: platform-runtimes
+    parameterNotFoundAction: Deny

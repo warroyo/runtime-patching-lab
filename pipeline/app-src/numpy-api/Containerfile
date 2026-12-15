@@ -1,0 +1,12 @@
+# App volume with dependencies. They are resolved against the app's runtime
+# line (CI passes the line's current image as RUNTIME), then copied into an
+# OS-free image. Native extensions (.so) need the same minor and libc as the
+# runtime line, so a new minor is a new line and a rebuild.
+ARG RUNTIME
+FROM ${RUNTIME} AS deps
+COPY requirements.txt /requirements.txt
+RUN pip install --no-cache-dir --target /deps -r /requirements.txt
+
+FROM scratch
+COPY --from=deps /deps /deps
+COPY main.py /main.py

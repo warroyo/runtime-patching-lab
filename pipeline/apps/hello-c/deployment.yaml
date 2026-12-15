@@ -1,0 +1,57 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: hello-c
+  labels:
+    runtime.example.com/line: python-3.13
+spec:
+  replicas: 2
+  # Fail fast: a runtime that breaks the app marks the Deployment (and the
+  # Argo CD Application) Degraded after 60s. Old Pods keep serving.
+  progressDeadlineSeconds: 60
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app: hello-c
+  template:
+    metadata:
+      labels:
+        app: hello-c
+        runtime.example.com/line: python-3.13
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: python-runtime   # placeholder, replaced by the platform
+          command: ["python", "/app/main.py"]
+          env:
+            - name: PYTHONPATH
+              value: /app/deps
+            - name: PYTHONDONTWRITEBYTECODE
+              value: "1"
+          ports:
+            - containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 8080
+            periodSeconds: 2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+      volumes:
+        - name: app
+          image:
+            reference: hello

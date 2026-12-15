@@ -1,0 +1,14 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform-runtimes
+---
+# App namespace. The runtime policy applies to every Deployment in namespaces
+# labelled runtime.example.com/managed=true.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo-ns
+  labels:
+    runtime.example.com/managed: "true"
+    pod-security.kubernetes.io/enforce: restricted

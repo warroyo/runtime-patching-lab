@@ -1,0 +1,48 @@
+# One Application per app. The matrix crosses each app's app.yaml (its runtime
+# line) with the platform's runtime pointer, and injects the line's image with
+# kustomize.images. Runs on the Argo CD Service instance in platform-9pq9n.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: python-apps
+  namespace: platform-9pq9n
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/warroyo/runtime-patching-lab.git
+              revision: main
+              files:
+                - path: pipeline/apps/*/app.yaml
+              requeueAfterSeconds: 30
+          - git:
+              repoURL: https://github.com/warroyo/runtime-patching-lab.git
+              revision: main
+              files:
+                - path: pipeline/platform/runtimes.yaml
+              pathParamPrefix: runtimes
+              requeueAfterSeconds: 30
+  template:
+    metadata:
+      name: '{{ .path.basename }}'
+      labels:
+        runtime-line: '{{ .app.runtime }}'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/warroyo/runtime-patching-lab.git
+        targetRevision: main
+        path: '{{ .path.path }}'
+        kustomize:
+          images:
+            - 'python-runtime={{ index .data .app.runtime }}'
+      destination:
+        name: brewlet-test   # ManagedEntity clusterName
+        namespace: demo-ns
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true

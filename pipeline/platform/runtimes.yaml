@@ -1,0 +1,16 @@
+# Platform-owned runtime pointer: one digest-pinned image per runtime line.
+# Apps name a line, never an image. One commit here re-runs every app on that line.
+# Renovate bumps patch releases within a line (see renovate.json); a new minor
+# is a new line, which apps opt into by changing their line.
+#
+# The same file is read twice:
+#   - the ApplicationSet (git files generator) injects data[<line>] into each app
+#   - the platform Application applies it as a ConfigMap (fleet view, audit)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: platform-runtimes
+  namespace: platform-runtimes
+data:
+  python-3.13: python:3.13.8-slim@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+  python-3.14-truesource: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.10-photon-5-r1@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103

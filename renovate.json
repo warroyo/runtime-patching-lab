@@ -1,0 +1,80 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended"
+  ],
+  "enabledManagers": [
+    "custom.regex",
+    "pip_requirements"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Docker Official runtime lines in the platform pointer: <line>: <repo>:<tag>@<digest>",
+      "managerFilePatterns": [
+        "/^pipeline/platform/runtimes\\.yaml$/"
+      ],
+      "matchStrings": [
+        "\\s(?<line>python-\\d+\\.\\d+): (?<depName>python):(?<currentValue>[^\\s@:]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "depTypeTemplate": "runtime-line"
+    },
+    {
+      "customType": "regex",
+      "description": "TrueSource runtime lines. The file keeps the Harbor proxy-cache path the cluster pulls from; Renovate looks the tag up on Broadcom's registry directly (every release, not only what Harbor has cached) and rewrites only the tag and digest. Tags are <python>-photon-5-r<build>; a higher build is an image rebuild on the same Python.",
+      "managerFilePatterns": [
+        "/^pipeline/platform/runtimes\\.yaml$/"
+      ],
+      "matchStrings": [
+        "\\s(?<line>python-[\\d.]+-truesource): (?<depName>[^\\s@]+/photon-5/python):(?<currentValue>[^\\s@:]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker",
+      "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>photon-5)-r(?<build>\\d+)$",
+      "depTypeTemplate": "runtime-line",
+      "packageNameTemplate": "{{{replace 'depot.kube-system.svc/tanzu-platform-content/' 'tanzu-platform-content.packages.broadcom.com/' depName}}}"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Offer a patch within the current minor even when a newer minor exists.",
+      "matchDepTypes": [
+        "runtime-line"
+      ],
+      "separateMinorPatch": true
+    },
+    {
+      "description": "A runtime line only takes patches. A new minor is a new line, added by hand.",
+      "matchDepTypes": [
+        "runtime-line"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "major"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "Runtime patches merge on their own, like a platform-owned stemcell bump.",
+      "matchDepTypes": [
+        "runtime-line"
+      ],
+      "matchUpdateTypes": [
+        "patch",
+        "digest"
+      ],
+      "groupName": "runtime patches",
+      "commitMessageTopic": "runtime {{depName}}",
+      "automerge": true,
+      "automergeType": "pr",
+      "ignoreTests": true
+    },
+    {
+      "description": "App dependencies: the app team reviews these; a merge rebuilds the app volume.",
+      "matchManagers": [
+        "pip_requirements"
+      ],
+      "automerge": false
+    }
+  ]
+}

@@ -1,0 +1,176 @@
+# Runtime pipeline: Cloud Foundry-style runtime patching on VKS
+
+The image-volume pattern from `../gitops/`, built out into an end-to-end
+pipeline from off-the-shelf parts. The platform owns one digest-pinned runtime
+image per **runtime line**. Apps name a line, never an image. A runtime patch
+is one commit to the pointer file. Renovate makes that commit, and the Argo CD
+Service rolls it out. A runtime CVE needs no app rebuild.
+
+| Piece | Tool | File |
+|---|---|---|
+| Golden runtime images | TrueSource (Tanzu Hub) via a Harbor proxy cache; Docker Official `python` for the patch-bump tests | `platform/runtimes.yaml` |
+| Runtime pointer | One ConfigMap-shaped YAML file in git | `platform/runtimes.yaml` |
+| New patches arrive | Renovate regex manager, patch bumps automerge | `../renovate.json` |
+| Injection | Argo CD Service (Supervisor) ApplicationSet, matrix generator, `kustomize.images` | `bootstrap/applicationset.yaml` |
+| Apps never name a runtime | ValidatingAdmissionPolicy, pointer ConfigMap as param | `platform/runtime-policy.yaml` |
+| App code + dependencies | App volume (`FROM scratch`) built by GitHub Actions, scanned with Trivy | `app-src/`, `../.github/workflows/app-volumes.yaml` |
+| Which apps run which runtime | kube-state-metrics `kube_pod_container_info`, Argo CD Applications | see Experiment 6 |
+
+## Layout
+
+```
+pipeline/
+  bootstrap/                  applied once by hand on the Supervisor: cluster registration,
+                              the platform Application, the ApplicationSet
+  platform/                   synced by the platform Application
+    namespaces.yaml           platform-runtimes, demo-ns (managed, PSA restricted)
+    runtimes.yaml             THE runtime pointer
+    runtime-policy.yaml       ValidatingAdmissionPolicy + binding
+  apps/<app>/                 one directory per app (the app team's repo, in real life)
+    app.yaml                  runtime line, read by the ApplicationSet
+    kustomization.yaml        pins the app volume digest (CI writes it)
+    deployment.yaml           runtime container (placeholder image) + app image volume
+  app-src/<image>/            app volume sources (Containerfile, code, requirements.txt)
+```
+
+| App | Runtime line | App volume |
+|---|---|---|
+| hello-a | python-3.13 | hello |
+| hello-b | python-3.13 | hello |
+| hello-c | python-3.13 | hello |
+| numpy-api | python-3.13 | numpy-api (numpy native `.so`, `requests` with a known CVE) |
+| hello-ts | python-3.14-truesource | hello |
+
+## Setup
+
+Tested on VKS 1.37.1 (`ImageVolume` on, `ImageVolumeWithDigest` off) with the
+Argo CD Supervisor Service instance (3.4.4+vmware.1) in the Supervisor
+namespace `platform-9pq9n`.
+
+The cluster is registered with Argo CD by a plain cluster Secret built from
+the VKS cluster's admin kubeconfig (out of scope for the post; a ManagedEntity
+is the supported way). Nothing secret is in git:
+
+```sh
+K=brewlet-test.kubeconfig   # kubectl -n brewlet-test get secret brewlet-test-kubeconfig -o jsonpath='{.data.value}' | base64 -d
+jq -n --arg server "$(yq '.clusters[0].cluster.server' $K)" \
+      --arg ca "$(yq '.clusters[0].cluster."certificate-authority-data"' $K)" \
+      --arg cert "$(yq '.users[0].user."client-certificate-data"' $K)" \
+      --arg key "$(yq '.users[0].user."client-key-data"' $K)" '{
+  apiVersion: "v1", kind: "Secret",
+  metadata: {name: "cluster-brewlet-test", namespace: "platform-9pq9n",
+             labels: {"argocd.argoproj.io/secret-type": "cluster"}},
+  stringData: {name: "brewlet-test", server: $server,
+    config: ({tlsClientConfig: {caData: $ca, certData: $cert, keyData: $key}} | tojson)}}' \
+ | kubectl apply -f -
+
+# Then the platform Application and the ApplicationSet
+kubectl apply -f pipeline/bootstrap/
+```
+
+Why no rollout waves: Argo CD's Progressive Syncs (RollingSync) are off by
+default even in upstream v3.6.7 and need
+`applicationsetcontroller.enable.progressive.syncs`. The Service's `ArgoCD` CR
+can't set it (`applicationSet` takes only `enabled`, `replicas`, `resources`,
+`proxy`). Each app is still protected by its own rolling update:
+`maxUnavailable: 0`, a readiness probe and `progressDeadlineSeconds: 60`.
+
+## Experiments
+
+Results are filled in as each one runs.
+
+### 1. Apps never name a runtime: ValidatingAdmissionPolicy
+
+The policy takes the pointer ConfigMap as its param. In namespaces labelled
+`runtime.example.com/managed=true`, a Deployment must name a line, and its
+`app` container must be digest-pinned and from that line's repository. It
+checks the repository, not the exact digest: the pointer ConfigMap and the
+apps sync separately during a rollout, and an exact match would reject apps
+that sync first. GitOps sets the exact digest.
+
+Result (server dry-run, `demo-ns`):
+
+| Case | Result |
+|---|---|
+| Image from the platform pointer | allowed |
+| A newer digest from the same repository | allowed |
+| App picks its own tag, `python:3.12-slim` | denied: `container app must be digest-pinned by the platform (line python-3.13)` |
+| Placeholder `python-runtime` not replaced | denied: same message |
+| Digest-pinned image from another repository | denied: `container app must run the platform runtime for python-3.13 (python)` |
+| No `runtime.example.com/line` label | denied: `Deployments here must set the label runtime.example.com/line` |
+
+```
+$ kubectl -n demo-ns create deployment rogue --image=python:3.13
+error: failed to create deployment: deployments.apps "rogue" is forbidden: ValidatingAdmissionPolicy 'runtime-from-platform' with binding 'runtime-from-platform' denied request: Deployments here must set the label runtime.example.com/line
+```
+
+### 2. App volumes from CI (the "restage" path)
+
+Pending.
+
+### 3. First rollout: TrueSource runtime + app volumes
+
+Pending.
+
+### 4. Runtime patch: Renovate PR, automerge, rollout
+
+**4a. Lookup (local dry run, no GitHub).** Renovate reads the pointer with two
+regex managers: Docker Official lines use Docker versioning, and TrueSource
+lines use a regex versioning, because their tags are
+`<python>-photon-5-r<build>`. Docker versioning treats `photon-5-r1` and
+`photon-5-r11` as different suffixes and never offers one for the other.
+
+TrueSource tags are looked up through the Harbor proxy cache by the same name
+the cluster uses (`depot.kube-system.svc`), with Harbor's CA:
+
+```sh
+curl -sk https://<harbor>/api/v2.0/systeminfo/getcert -o harbor-ca.pem   # Harbor's CA (public)
+docker run --rm --add-host depot.kube-system.svc:<harbor-ip> \
+  -v "$PWD/harbor-ca.pem:/ca/harbor-ca.pem:ro" -e NODE_EXTRA_CA_CERTS=/ca/harbor-ca.pem \
+  -v "$PWD:/repo" -w /repo renovate/renovate:latest \
+  renovate --platform=local --dry-run=lookup
+```
+
+Result:
+
+| Line | Current | Offered | Type |
+|---|---|---|---|
+| python-3.13 | `3.13.8-slim` | `3.13.18-slim` | patch (automerge) |
+| python-3.13 | `3.13.8-slim` | `3.15.3-slim` | minor (disabled: a new minor is a new line) |
+| python-3.14-truesource | `3.14.10-photon-5-r1` | `3.14.11-photon-5-r1` | patch (automerge) |
+| numpy-api deps | `numpy==2.3.5`, `requests==2.31.0` | `2.5.5`, `2.34.2` | minor (app team reviews) |
+
+Findings:
+- Without `separateMinorPatch` on the runtime lines, Renovate offers only the
+  newest version (a minor), which the "new minor = new line" rule disables, so
+  no patch is ever proposed. `separateMinorPatch` can't sit in the same rule
+  as `matchUpdateTypes`; it needs its own rule.
+- `renovate --platform=local` reads only committed files.
+- Renovate warns that a request to an internal host (the Harbor IP) will be
+  blocked by default in a future major; add a `hostRules` entry with
+  `allowInternal: true` for the registry.
+- A Harbor proxy cache lists only tags it has cached. Renovate sees a new
+  TrueSource tag only once something has pulled it through the proxy, or if it
+  queries the upstream registry with its own login.
+- TrueSource tags move: `3.14.10-photon-5-r1` first resolved to an amd64-only
+  index (`sha256:026afbb6…`), and later to a new index (`sha256:b72c8f68…`)
+  that adds arm64 with the same amd64 image. Pin by digest; expect digest-only
+  updates.
+
+**4b. PR, automerge, rollout.** Pending.
+
+### 5. Bad runtime: the rollout stalls, old Pods keep serving
+
+Pending.
+
+### 6. Fleet exposure: which apps run which runtime
+
+Pending.
+
+### 7. Dependency CVE: rebuild only the app volume
+
+Pending.
+
+### 8. Rollback with git revert
+
+Pending.
