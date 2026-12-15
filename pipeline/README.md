@@ -291,7 +291,38 @@ Python apps survived it; the one with a native dependency stalled safely.
 
 ### 6. Fleet exposure: which apps run which runtime
 
-Pending.
+`scripts/fleet.sh` groups running Pods by runtime line and the digest the node
+actually pulled (`imageID`), and compares it with the pointer ConfigMap:
+
+```
+$ pipeline/scripts/fleet.sh demo-ns
+python-3.13             sha256:168d3a5d10f2  current  pods=8  apps=hello-a,hello-b,hello-c,numpy-api
+python-3.14-truesource  sha256:c0c7077ccee4  current  pods=2  apps=hello-ts
+```
+
+With Prometheus, kube-state-metrics (already on VKS clusters in
+`tanzu-system-monitoring`) gives the same answer from `kube_pod_container_info`:
+
+```promql
+count by (image_spec) (kube_pod_container_info{namespace="demo-ns", container="app"})
+```
+
+```
+kube_pod_container_info{namespace="demo-ns",pod="hello-ts-787cd8996c-xprqp",...,container="app",image_spec="depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480",...,image_id="depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480"} 1
+```
+
+So "which apps run the vulnerable runtime" is one query on one label: the
+runtime is a container image, and image volumes don't appear in
+`kube_pod_container_info`, so app findings and runtime findings never mix.
+
+Caveat seen during the rollback: right after the revert, `fleet.sh` said
+`BEHIND` for every 3.13 Pod. The Pods were already back on 3.13.18; the
+`platform` Application (which applies the pointer ConfigMap) had not refreshed
+yet. The Argo CD Service polls git every `timeout.reconciliation=300s` with
+`120s` jitter; it took 3m48s. The generated apps move faster (69 to 170s)
+because the ApplicationSet controller re-reads git every 30s
+(`requeueAfterSeconds`) and rewrites their `kustomize.images`, which makes
+Argo CD refresh them at once.
 
 ### 7. Dependency CVE: rebuild only the app volume
 
