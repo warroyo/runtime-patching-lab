@@ -195,7 +195,63 @@ Findings:
   that adds arm64 with the same amd64 image. Pin by digest; expect digest-only
   updates.
 
-**4b. PR, automerge, rollout.** Pending.
+**4b. PR, automerge, rollout.** `.github/workflows/renovate.yaml` runs
+`renovatebot/github-action` hourly (and on demand) with a fine-grained PAT
+(`RENOVATE_TOKEN`: Contents, Pull requests, Issues, Workflows, Commit statuses
+read/write). The TrueSource manager keeps the Harbor path in the file but looks
+tags up on Broadcom's registry (`packageNameTemplate` rewrites
+`depot.kube-system.svc/tanzu-platform-content/` to
+`tanzu-platform-content.packages.broadcom.com/`), with the Broadcom login as a
+`hostRules` entry from repo secrets. Upstream lists every release; Harbor
+lists only what it has cached.
+
+Run of 2026-12-15 (`gh workflow run renovate.yaml`):
+
+```
+INFO: Branch created (repository=warroyo/runtime-patching-lab, branch=renovate/patch-runtime-patches)
+INFO: PR created (repository=warroyo/runtime-patching-lab, branch=renovate/patch-runtime-patches)
+INFO: PR automerged (repository=warroyo/runtime-patching-lab, branch=renovate/patch-runtime-patches)
+```
+
+PR #1 "Update runtime patches (patch)", created 20:23:13Z, merged 20:23:15Z:
+
+```diff
+ data:
+-  python-3.13: python:3.13.8-slim@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+-  python-3.14-truesource: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.10-photon-5-r1@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
++  python-3.13: python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
++  python-3.14-truesource: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480
+```
+
+- The Harbor path stayed; only tag and digest changed. The digest Broadcom
+  returned (`c0c7077c…`) is the one Harbor serves for that tag.
+- Same run, the app-team PR "Update dependency numpy to v2.5.5" opened and
+  waits for review (no automerge). The `requests` PR waits for the next run:
+  `config:recommended` caps new PRs at 2 an hour.
+
+Rollout (Argo CD Service, default polling, no webhook):
+
+| App | Synced | From merge |
+|---|---|---|
+| hello-a, hello-b, numpy-api | 20:24:24Z | 69s |
+| hello-c, hello-ts | 20:25:19Z | 124s |
+
+All Pods replaced within about 2.5 minutes, nobody touched an app repo:
+
+```
+hello on Python 3.13.18 (/usr/local/bin/python)
+hello on Python 3.14.11 (/opt/bitnami/python/bin/python)
+numpy-api on Python 3.13.18: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so), requests 2.31.0
+```
+
+numpy's native extension, built against 3.13.8, loads unchanged on 3.13.18:
+patch releases keep the ABI, so a runtime patch needs no app rebuild.
+
+**Reproducibility.** CI rebuilds of `hello` gave the same digest
+(`digest unchanged`, `SOURCE_DATE_EPOCH=0`, `rewrite-timestamp=true`). The
+`numpy-api` volume got a new digest from an identical `requirements.txt`,
+because transitive dependencies are not pinned. Use a hash-pinned lock file for
+the app volume.
 
 ### 5. Bad runtime: the rollout stalls, old Pods keep serving
 
