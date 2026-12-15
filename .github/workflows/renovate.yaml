@@ -25,6 +25,7 @@ jobs:
         env:
           RENOVATE_REPOSITORIES: ${{ github.repository }}
           RENOVATE_ONBOARDING: "false"
+          LOG_LEVEL: debug
           RENOVATE_REQUIRE_CONFIG: required
           # Broadcom's registry needs a login for tag lookups. Pods never use
           # it: they pull the same digest through the Harbor proxy cache.
