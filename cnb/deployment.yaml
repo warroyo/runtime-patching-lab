@@ -1,0 +1,27 @@
+# Buildpacks image: OS (run image), CPython (buildpack layer) and app in one image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cnb-app
+  namespace: demo-ns
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: cnb-app
+  template:
+    metadata:
+      labels:
+        app: cnb-app
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: ttl.sh/rpl-cnb-b87866bc@sha256:f4c80715e195ac64624c16d44fc0456d0e684c373ca422f6186003d6b2928e7a
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: ["ALL"]

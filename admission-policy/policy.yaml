@@ -1,0 +1,72 @@
+# Platform-owned runtime pointer. Apps name a runtime line with a label
+# (runtime.example.com/python: "3.13"); the platform decides which image
+# that line means. Bump the image here to patch every app on the line.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: platform-runtimes
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: python-runtimes
+  namespace: platform-runtimes
+data:
+  "3.13": python:3.13.7-slim
+---
+# Sets the image of the container named "app" on the Deployment's Pod
+# template, never on Pods: per-Pod mutation mixes runtime versions inside
+# one ReplicaSet and breaks `rollout undo`. On the template, each runtime
+# version is its own revision.
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: python-runtime
+spec:
+  paramKind:
+    apiVersion: v1
+    kind: ConfigMap
+  matchConstraints:
+    resourceRules:
+      - apiGroups: ["apps"]
+        apiVersions: ["v1"]
+        operations: ["CREATE", "UPDATE"]
+        resources: ["deployments"]
+    objectSelector:
+      matchExpressions:
+        - key: runtime.example.com/python
+          operator: Exists
+  matchConditions:
+    - name: known-runtime-line
+      expression: "object.metadata.labels['runtime.example.com/python'] in params.data"
+  failurePolicy: Fail
+  reinvocationPolicy: Never
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >
+          Object{
+            spec: Object.spec{
+              template: Object.spec.template{
+                spec: Object.spec.template.spec{
+                  containers: [
+                    Object.spec.template.spec.containers{
+                      name: "app",
+                      image: params.data[object.metadata.labels['runtime.example.com/python']]
+                    }
+                  ]
+                }
+              }
+            }
+          }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: python-runtime
+spec:
+  policyName: python-runtime
+  paramRef:
+    name: python-runtimes
+    namespace: platform-runtimes
+    parameterNotFoundAction: Deny

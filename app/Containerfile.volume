@@ -1,0 +1,5 @@
+# App-only image: no OS, no interpreter. Mounted into the runtime container
+# as an image volume. The image root is mounted at the volume's mountPath,
+# so files go at /, not under /app.
+FROM scratch
+COPY main.py /main.py

@@ -1,0 +1,80 @@
+# What an app team writes: a runtime line label and its app image volume.
+# The container image is a placeholder; the policy replaces it.
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-a
+  namespace: demo-ns
+  labels:
+    runtime.example.com/python: "3.13"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app-a
+  template:
+    metadata:
+      labels:
+        app: app-a
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: set-by-platform
+          command: ["python", "/app/main.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+      volumes:
+        - name: app
+          image:
+            reference: ttl.sh/rpl-app-c282153c@sha256:c99c3308ee44b9c0f727d27e473f42f82d0568b3048fea7417f35dbd80a7acda
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app-b
+  namespace: demo-ns
+  labels:
+    runtime.example.com/python: "3.13"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: app-b
+  template:
+    metadata:
+      labels:
+        app: app-b
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: set-by-platform
+          command: ["python", "/app/main.py"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: app
+              mountPath: /app
+      volumes:
+        - name: app
+          image:
+            reference: ttl.sh/rpl-app-c282153c@sha256:c99c3308ee44b9c0f727d27e473f42f82d0568b3048fea7417f35dbd80a7acda
