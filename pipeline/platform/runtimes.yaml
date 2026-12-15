@@ -12,4 +12,4 @@ metadata:
   name: platform-runtimes
   namespace: platform-runtimes
 data:
-  python-3.14: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.10-photon-5-r1@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
+  python-3.14: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
