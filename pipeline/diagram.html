@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Runtime patch pipeline</title>
+<meta name="claude:search" content="An architecture diagram of a Cloud Foundry-style runtime patching pipeline on VMware VKS: Renovate bumps a digest-pinned runtime pointer in git, an Argo CD ApplicationSet injects it into every app, and Pods run a TrueSource runtime image with the app mounted as an image volume. Below the diagram, timed results from the lab runs: a patch rollout, a bad bump and a git revert rollback.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#1a1a19);--ink:light-dark(#111111,#ececea);--plane:light-dark(#d8d8d4,#2b2b29);--panel:light-dark(#ffffff,#222220);--mute:light-dark(#55554f,#a9a9a2);--hi:#ffe600;--hiink:#111111}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Hanken Grotesk",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,4.4vw,48px);line-height:1.05;font-weight:600;margin:0 0 12px;max-width:22ch}
+.lede{max-width:66ch;margin:0;color:var(--mute);font-size:17px}
+h2{font-size:26px;line-height:1.1;font-weight:600;margin:0 0 18px}
+figure{margin:28px 0 0}
+.scroll{overflow-x:auto}
+svg.d{display:block;width:100%;min-width:900px;height:auto;color:var(--ink);font-family:"Hanken Grotesk",system-ui,sans-serif}
+figcaption{margin-top:12px;color:var(--mute);font-size:15px;max-width:80ch}
+.plane{background:var(--plane)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
+.card{background:var(--panel);padding:22px}
+.card h3{margin:0 0 6px;font-size:19px;font-weight:600}
+.card p{margin:0 0 14px;color:var(--mute);font-size:15px}
+.rows{display:grid;gap:10px}
+.row{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.row .t{font-variant-numeric:tabular-nums;font-weight:600}
+.bar{position:relative;height:30px;background:var(--plane);display:flex;align-items:center}
+.bar span{position:absolute;left:0;top:0;bottom:0;background:var(--ink)}
+.bar b{position:relative;padding-left:10px;font-weight:500;color:var(--ink);mix-blend-mode:normal}
+.bar.on span{background:var(--hi)}
+.bar.on b,.bar b.inv{color:var(--hiink)}
+.key{display:flex;flex-wrap:wrap;gap:18px;margin-top:14px;font-size:14px;color:var(--mute)}
+.key i{display:inline-block;width:28px;height:0;border-top:2px solid var(--ink);vertical-align:middle;margin-right:6px}
+.key i.d{border-top-style:dashed}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--plane);vertical-align:top}
+th{font-weight:600}
+code{font-size:.92em;overflow-wrap:anywhere}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<section class="band"><div class="wrap">
+<h1>One commit moves every app to a patched runtime</h1>
+<p class="lede">The platform owns a digest-pinned runtime image per runtime line. Apps name a line, never an image, and carry only their code as an image volume. Renovate bumps the pointer, Argo CD injects it, and every Pod restarts on the new runtime with no app rebuild.</p>
+
+<figure>
+<div class="scroll">
+<svg class="d" viewBox="0 0 1200 740" role="img" aria-label="Runtime patch pipeline: Renovate looks up TrueSource and Docker Hub tags and merges a bump to the runtime pointer in git; an Argo CD ApplicationSet on the Supervisor combines the pointer with each app's runtime line and syncs Deployments to the VKS cluster; Pods pull the runtime through the Harbor proxy cache and the app volume from GHCR; a ValidatingAdmissionPolicy only admits digest-pinned runtimes from the line's repository.">
+<defs>
+<marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
+</defs>
+
+<!-- zone planes -->
+<g fill="var(--plane)">
+<rect x="280" y="64" width="290" height="660"/>
+<rect x="600" y="64" width="290" height="660"/>
+<rect x="920" y="64" width="270" height="660"/>
+</g>
+<g font-size="15" font-weight="600" fill="currentColor">
+<text x="20" y="40">Upstream</text>
+<text x="292" y="40">GitHub</text>
+<text x="612" y="40">Supervisor</text>
+<text x="932" y="40">VKS cluster</text>
+</g>
+
+<!-- boxes -->
+<g fill="var(--panel)" stroke="currentColor" stroke-width="1.5">
+<rect x="20" y="92" width="200" height="66"/>
+<rect x="20" y="184" width="200" height="56"/>
+<rect x="20" y="532" width="200" height="66"/>
+<rect x="300" y="92" width="250" height="66"/>
+<rect x="300" y="352" width="250" height="84"/>
+<rect x="300" y="512" width="250" height="84"/>
+<rect x="300" y="636" width="250" height="60"/>
+<rect x="620" y="92" width="250" height="66"/>
+<rect x="620" y="196" width="250" height="60"/>
+<rect x="620" y="300" width="250" height="100"/>
+<rect x="940" y="196" width="180" height="60"/>
+<rect x="940" y="300" width="230" height="210"/>
+</g>
+<!-- the pointer: the one highlighted element -->
+<rect x="300" y="212" width="250" height="84" fill="#ffe600" stroke="#111" stroke-width="2"/>
+<!-- inside the pod -->
+<g fill="none" stroke="currentColor" stroke-width="1.2">
+<rect x="956" y="350" width="198" height="62"/>
+<rect x="956" y="432" width="198" height="62" stroke-dasharray="5 4"/>
+</g>
+
+<g font-size="14" fill="currentColor">
+<text x="32" y="118" font-weight="600">Broadcom registry</text>
+<text x="32" y="140">TrueSource Python images</text>
+<text x="32" y="208" font-weight="600">Docker Hub</text>
+<text x="32" y="228">Official python images</text>
+<text x="32" y="558" font-weight="600">App team</text>
+<text x="32" y="580">code, requirements.txt</text>
+
+<text x="312" y="118" font-weight="600">Renovate (Action, hourly)</text>
+<text x="312" y="140">patch bumps only, automerge</text>
+<text x="312" y="378" font-weight="600">apps/&lt;app&gt;</text>
+<text x="312" y="400">app.yaml: runtime line</text>
+<text x="312" y="420">kustomization: volume digest</text>
+<text x="312" y="538" font-weight="600">app-volumes CI</text>
+<text x="312" y="560">build FROM scratch volume</text>
+<text x="312" y="580">Trivy scan, pin digest</text>
+<text x="312" y="662" font-weight="600">GHCR</text>
+<text x="312" y="682">app volume images</text>
+
+<text x="632" y="118" font-weight="600">Harbor proxy cache</text>
+<text x="632" y="140">depot.kube-system.svc</text>
+<text x="632" y="222" font-weight="600">platform Application</text>
+<text x="632" y="242">pointer ConfigMap + policy</text>
+<text x="632" y="326" font-weight="600">Argo CD Service</text>
+<text x="632" y="348">ApplicationSet matrix:</text>
+<text x="632" y="368">app.yaml × runtimes.yaml</text>
+<text x="632" y="388">kustomize.images per app</text>
+
+<text x="952" y="222" font-weight="600">Admission policy</text>
+<text x="952" y="242">line's repo, digest-pinned</text>
+<text x="952" y="326" font-weight="600">Pod (restricted, uid 65532)</text>
+<text x="968" y="376" font-weight="600">runtime container</text>
+<text x="968" y="398">python@sha256 from pointer</text>
+<text x="968" y="458" font-weight="600">app image volume</text>
+<text x="968" y="480">/app, read-only</text>
+</g>
+<g font-size="15" fill="#111">
+<text x="312" y="240" font-weight="700">runtimes.yaml (the pointer)</text>
+<text x="312" y="262">python-3.13: python:3.13.18…@sha256</text>
+<text x="312" y="282">python-3.14-truesource: …@sha256</text>
+</g>
+
+<!-- arrows -->
+<g fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)">
+<path d="M220 120 L298 120"/>
+<path d="M220 206 L260 206 L260 144 L298 144"/>
+<path d="M425 158 L425 210"/>
+<path d="M550 232 L618 226"/>
+<path d="M550 276 L618 330"/>
+<path d="M550 394 L618 376"/>
+<path d="M870 226 L938 226"/>
+<path d="M870 360 L938 360"/>
+<path d="M120 92 L120 58 L745 58 L745 90"/>
+<path d="M870 112 L1185 112 L1185 340 L1156 372"/>
+<path d="M550 666 L1180 666 L1180 520 L1156 470"/>
+</g>
+<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="6 5" marker-end="url(#ah)">
+<path d="M220 565 L298 555"/>
+<path d="M425 512 L425 438"/>
+<path d="M425 596 L425 634"/>
+<path d="M1030 256 L1030 298"/>
+</g>
+
+<!-- arrow labels -->
+<g font-size="12.5" fill="var(--mute)">
+<text x="224" y="113">tag lookup</text>
+<text x="434" y="182">PR, merged</text>
+<text x="434" y="198">in 2s</text>
+<text x="556" y="216">applied</text>
+<text x="560" y="300">git files</text>
+<text x="560" y="314">generator</text>
+<text x="878" y="218">param</text>
+<text x="876" y="352">sync</text>
+<text x="300" y="52">proxy fetch (Harbor holds the login)</text>
+<text x="940" y="104">pull runtime by digest</text>
+<text x="600" y="658">pull app volume</text>
+<text x="224" y="548">push</text>
+<text x="434" y="476">commit digest</text>
+<text x="434" y="620">push</text>
+<text x="1036" y="282">admits</text>
+</g>
+</svg>
+</div>
+<figcaption>Solid lines are the platform's runtime path: no app repo, build or image changes. Dashed lines are the app team's own path, which runs only when their code or dependencies change. Renovate looks TrueSource tags up on Broadcom's registry but writes the Harbor path the cluster pulls from.</figcaption>
+<div class="key"><span><i></i>platform runtime path</span><span><i class="d"></i>app team path</span></div>
+</figure>
+</div></section>
+
+<section class="band plane"><div class="wrap">
+<h2>What the lab runs showed</h2>
+<div class="cols">
+<div class="card">
+<h3>Runtime patch</h3>
+<p>Renovate PR #1: 3.13.8 to 3.13.18, TrueSource 3.14.10 to 3.14.11. Default Argo CD polling, no webhook.</p>
+<div class="rows" id="patch"></div>
+</div>
+<div class="card">
+<h3>Bad bump</h3>
+<p>Pointer moved the 3.13 line to Python 3.14.2 by mistake. numpy's cp313 extension can't load on 3.14.</p>
+<div class="rows" id="bad"></div>
+</div>
+<div class="card">
+<h3>Rollback</h3>
+<p><code>git revert</code> of the bad pointer commit.</p>
+<div class="rows" id="back"></div>
+</div>
+</div>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>Who changes what</h2>
+<div class="scroll">
+<table class="stack">
+<thead><tr><th>Event</th><th>File changed</th><th>Who</th><th>Rebuild</th><th>What rolls</th></tr></thead>
+<tbody id="who"></tbody>
+</table>
+</div>
+</div></section>
+
+<script>
+{
+const rows=(id,items,max)=>{document.getElementById(id).innerHTML=items.map(([t,l,v,on])=>`<div class="row"><span class="t">${t}</span><div class="bar${on?' on':''}"><span style="width:${Math.max(4,v/max*100)}%"></span><b class="${v/max>.55&&!on?'inv':''}" style="${v/max>.55&&!on?'color:var(--bg)':''}">${l}</b></div></div>`).join('')};
+rows('patch',[['0s','PR merged',2,false],['69s','3 apps synced',69,false],['124s','all 5 synced',124,true],['~150s','every Pod replaced',150,false]],150);
+rows('bad',[['169s','hello apps on 3.14.2, fine',169,false],['227s','numpy-api Degraded',227,true],['throughout','old numpy-api Pods kept serving',227,false]],227);
+rows('back',[['0s','revert pushed',2,false],['125s','first apps synced',125,false],['131s','every Pod back on 3.13.18',131,false],['170s','numpy-api Healthy',170,true]],170);
+const who=[
+['Runtime patch','platform/runtimes.yaml','Renovate, automerged','none','every app on the line'],
+['New Python minor','platform/runtimes.yaml (new line)','platform team','app volumes with native deps','apps that switch line'],
+['Dependency CVE','app-src/&lt;app&gt;/requirements.txt','app team reviews PR','that app volume (CI)','that one app'],
+['Bad runtime','git revert of the pointer commit','platform team','none','every app on the line']];
+document.getElementById('who').innerHTML=who.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
+}
+</script>
+</body>
+</html>

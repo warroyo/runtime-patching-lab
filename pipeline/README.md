@@ -255,7 +255,39 @@ the app volume.
 
 ### 5. Bad runtime: the rollout stalls, old Pods keep serving
 
-Pending.
+A hand commit moved the `python-3.13` line to `python:3.14.2-slim` (a wrong
+minor; the policy admits it because the repository is the same). Pushed
+13:26:39 local.
+
+| After push | What happened |
+|---|---|
+| 169s | `hello-a`, `hello-b`, `hello-c` rolled to 3.14.2 and run fine (pure Python) |
+| 169s | the first new `numpy-api` Pod crash-loops |
+| 227s | `numpy-api` Deployment `Progressing=False ProgressDeadlineExceeded`; the Argo CD Application goes `Degraded` |
+| throughout | the two old `numpy-api` Pods on 3.13.18 stay Ready and serve (`maxUnavailable: 0`) |
+
+```
+$ kubectl -n demo-ns get pods -l app=numpy-api
+NAME                        READY   STATUS             RESTARTS        AGE
+numpy-api-8d6cc585d-f2wr8   1/1     Running            0               10m
+numpy-api-8d6cc585d-jfb7z   1/1     Running            0               10m
+numpy-api-b5dc44f98-26lsw   0/1     CrashLoopBackOff   5 (2m22s ago)   5m24s
+
+$ kubectl -n demo-ns logs numpy-api-b5dc44f98-26lsw --previous
+    import numpy
+  File "/app/deps/numpy/__init__.py", line 117, in <module>
+    raise ImportError(msg) from e
+ImportError: Error importing numpy: you should not try to import numpy from
+        its source directory; please exit the numpy source tree, and relaunch
+        your python interpreter from there.
+```
+
+The `cp313` extension in the app volume can't load on 3.14: a new minor is a
+new line, and apps with native dependencies need a rebuild against it. The
+error message is numpy's generic one; the cause is the ABI.
+
+Without waves, the bad runtime reached every app on the line at once. Pure
+Python apps survived it; the one with a native dependency stalled safely.
 
 ### 6. Fleet exposure: which apps run which runtime
 
@@ -267,4 +299,13 @@ Pending.
 
 ### 8. Rollback with git revert
 
-Pending.
+`git revert` of the bad pointer commit, pushed 13:52:27 local (20:52:27Z).
+
+| After push | What happened |
+|---|---|
+| 125s | `hello-b` and `numpy-api` synced (20:54:32Z) |
+| 131s | every Pod back on 3.13.18 (`sha256:168d3a5d…`); the crash-looping Pod is gone |
+| 170s | `hello-a` and `hello-c` synced (20:55:17Z); `numpy-api` Healthy |
+
+The rollback is a normal pointer change: same path, same time as a patch.
+`hello-ts` (TrueSource line) never moved.
