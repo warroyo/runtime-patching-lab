@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - deployment.yaml
+# The app team pins its own app version. Kustomize 5.7.0+ rewrites image
+# volume references too (spec.template.spec.volumes[].image.reference).
+images:
+  - name: hello-app
+    newName: ttl.sh/rpl-app-c282153c
+    digest: sha256:c99c3308ee44b9c0f727d27e473f42f82d0568b3048fea7417f35dbd80a7acda

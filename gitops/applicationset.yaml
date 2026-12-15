@@ -1,0 +1,44 @@
+# One Application per app directory. The runtime pointer file is merged in
+# as parameters, and the platform sets the runtime image on every app through
+# kustomize.images. Bumping gitops/runtimes/python.yaml rolls every app.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: python-apps
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - matrix:
+        generators:
+          - git:
+              repoURL: https://github.com/warroyo/runtime-patching-lab.git
+              revision: HEAD
+              directories:
+                - path: gitops/apps/*
+              requeueAfterSeconds: 30
+          - git:
+              repoURL: https://github.com/warroyo/runtime-patching-lab.git
+              revision: HEAD
+              files:
+                - path: gitops/runtimes/python.yaml
+              requeueAfterSeconds: 30
+  template:
+    metadata:
+      name: '{{.path.basename}}'
+    spec:
+      project: default
+      source:
+        repoURL: https://github.com/warroyo/runtime-patching-lab.git
+        targetRevision: HEAD
+        path: '{{.path.path}}'
+        kustomize:
+          images:
+            - 'python-runtime={{.python313}}'
+      destination:
+        name: demo-cluster
+        namespace: demo-ns
+      syncPolicy:
+        automated:
+          prune: true
+          selfHeal: true
