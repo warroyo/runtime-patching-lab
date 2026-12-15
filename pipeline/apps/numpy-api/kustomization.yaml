@@ -8,4 +8,4 @@ resources:
 images:
   - name: numpy-api
     newName: ghcr.io/warroyo/runtime-patching-lab/numpy-api
-    digest: sha256:bfcd10702cf5f036d7aa8ef54b0129173f59866d12bccff077e4e304446c2fd9
+    digest: sha256:eda42dd3a60854a2d1c008a81e9e5c8add656ffdbb0abdd6163e8b3be6dea960
