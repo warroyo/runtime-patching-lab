@@ -8,7 +8,7 @@ Service rolls it out. A runtime CVE needs no app rebuild.
 
 | Piece | Tool | File |
 |---|---|---|
-| Golden runtime images | TrueSource (Tanzu Hub) via a Harbor proxy cache; Docker Official `python` for the patch-bump tests | `platform/runtimes.yaml` |
+| Golden runtime images | TrueSource (Tanzu Hub) `photon-5/python`, pulled by the cluster through a Harbor proxy cache | `platform/runtimes.yaml` |
 | Runtime pointer | One ConfigMap-shaped YAML file in git | `platform/runtimes.yaml` |
 | New patches arrive | Renovate regex manager, patch bumps automerge | `../renovate.json` |
 | Injection | Argo CD Service (Supervisor) ApplicationSet, matrix generator, `kustomize.images` | `bootstrap/applicationset.yaml` |
@@ -35,11 +35,16 @@ pipeline/
 
 | App | Runtime line | App volume |
 |---|---|---|
-| hello-a | python-3.13 | hello |
-| hello-b | python-3.13 | hello |
-| hello-c | python-3.13 | hello |
-| numpy-api | python-3.13 | numpy-api (numpy native `.so`, `requests` with a known CVE) |
-| hello-ts | python-3.14-truesource | hello |
+| hello-a | python-3.14 | hello |
+| hello-b | python-3.14 | hello |
+| hello-c | python-3.14 | hello |
+| numpy-api | python-3.14 | numpy-api (numpy native `.so`, `requests` with a known CVE) |
+
+Every app runs on TrueSource. Broadcom publishes one Python minor for
+Photon 5 (3.14: `3.14.7`, `3.14.10`, `3.14.11` builds), so there is one line.
+The first runs (experiments 1 to 8 before 2026-12-15 22:38Z) used a second
+line on the Docker Official `python:3.13-slim` image; experiment 5 still
+reports that run, because it needs a second minor.
 
 ## Setup
 
@@ -77,7 +82,7 @@ can't set it (`applicationSet` takes only `enabled`, `replicas`, `resources`,
 
 ## Experiments
 
-Results are filled in as each one runs.
+Every app runs on TrueSource except where an experiment says otherwise.
 
 ### 1. Apps never name a runtime: ValidatingAdmissionPolicy
 
@@ -94,9 +99,11 @@ Result (server dry-run, `demo-ns`):
 |---|---|
 | Image from the platform pointer | allowed |
 | A newer digest from the same repository | allowed |
-| App picks its own tag, `python:3.12-slim` | denied: `container app must be digest-pinned by the platform (line python-3.13)` |
+| App picks its own tag, `python:3.14-slim` | denied: `container app must be digest-pinned by the platform (line python-3.14)` |
+| TrueSource image by tag, no digest | denied: same message |
 | Placeholder `python-runtime` not replaced | denied: same message |
-| Digest-pinned image from another repository | denied: `container app must run the platform runtime for python-3.13 (python)` |
+| Digest-pinned image from another repository (Docker Hub `python`) | denied: `container app must run the platform runtime for python-3.14 (depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python)` |
+| A line the pointer doesn't have (`python-3.13`) | denied: `unknown runtime line: python-3.13` |
 | No `runtime.example.com/line` label | denied: `Deployments here must set the label runtime.example.com/line` |
 
 ```
@@ -113,6 +120,25 @@ and passes it as `RUNTIME` to the `pip install --target` stage. The job pushes
 the volume to GHCR, scans it with Trivy, and commits the new digest into every
 app's `kustomization.yaml` that uses it.
 
+The pointer holds the in-cluster Harbor name, which a GitHub runner can't
+reach. The job swaps the prefix and pulls the same digest from Broadcom, logged
+in with the `BROADCOM_REGISTRY_*` repo secrets:
+
+```yaml
+image=$(yq ".data[\"$line\"]" pipeline/platform/runtimes.yaml)
+echo "image=${image/depot.kube-system.svc\/tanzu-platform-content\//tanzu-platform-content.packages.broadcom.com/}" >> "$GITHUB_OUTPUT"
+```
+
+```
+#6 [deps 1/3] FROM tanzu-platform-content.packages.broadcom.com/containers/photon-5/python:3.14.10-photon-5-r1@sha256:b72c8f68…
+#8 2.608 Downloading numpy-2.3.5-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl (16.6 MB)
+#8 5.824 Successfully installed certifi-2026.11.20 charset_normalizer-3.5.3 idna-3.22 numpy-2.3.5 requests-2.34.2 urllib3-2.8.1
+```
+
+The TrueSource image runs as root at build time with `pip` on its `PATH`
+(`/opt/bitnami/python/bin`), and Photon 5 is glibc, so `manylinux` wheels
+install. On TrueSource: `hello` built in 45s, `numpy-api` in 58s.
+
 Result: both volumes built (38s and 48s) as public GHCR packages, and the
 bot commits pinned the digests (`apps: hello volume sha256:852e8930…`,
 `apps: numpy-api volume sha256:7398a90a…`). Trivy reads Python packages from
@@ -124,37 +150,37 @@ With `severity: HIGH,CRITICAL` it showed nothing, because the `requests`
 ### 3. First rollout: TrueSource runtime + app volumes
 
 `kubectl apply -f pipeline/bootstrap/` on the Supervisor: the ApplicationSet
-generated five Applications, all Synced and Healthy in under 45s. The policy
-admitted every Deployment.
-
-```
-$ kubectl -n demo-ns logs deploy/hello-ts
-hello on Python 3.14.10 (/opt/bitnami/python/bin/python)
-$ kubectl -n demo-ns logs deploy/hello-a
-hello on Python 3.13.8 (/usr/local/bin/python)
-$ kubectl -n demo-ns logs deploy/numpy-api
-numpy-api on Python 3.13.8: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so), requests 2.31.0
-```
+generates one Application per app, and the policy admits every Deployment.
+The line starts on `3.14.10-photon-5-r1`, one patch behind, so experiment 4
+has a real patch to make.
 
 ```
 $ kubectl -n demo-ns get pods -o json | jq -r '.items[] | "\(.metadata.labels.app)\t\(.status.containerStatuses[0].imageID)"' | sort -u
-hello-a    docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
-hello-b    docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
-hello-c    docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
-hello-ts   depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
-numpy-api  docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+hello-a    depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
+hello-b    depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
+hello-c    depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
+numpy-api  depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
+
+$ kubectl -n demo-ns exec deploy/numpy-api -- python -c 'import sys,numpy; print(sys.version.split()[0], numpy.__version__, numpy.__file__)'
+3.14.10 2.3.5 /app/deps/numpy/__init__.py
 ```
 
 The TrueSource (Bitnami, Photon 5) image runs unmodified as the runtime
 container, as uid 65532 under `restricted` Pod Security. Its `PATH` puts
-`/opt/bitnami/python/bin` first, so the same `command: ["python", "/app/main.py"]`
-works on both runtime families.
+`/opt/bitnami/python/bin` first, so `command: ["python", "/app/main.py"]`
+works without knowing where Python lives. The image sets `OPENSSL_FIPS=yes`.
+
+Moving every app from the Docker Hub line to `python-3.14` in one commit
+showed an ordering rule: the first `numpy-api` sync failed with
+`unknown runtime line: python-3.14`, because the generated app synced before
+the `platform` Application had applied the new pointer ConfigMap (the
+policy's param). It synced on the next refresh. A new line has to land in the
+pointer before apps move to it.
 
 ### 4. Runtime patch: Renovate PR, automerge, rollout
 
-**4a. Lookup (local dry run, no GitHub).** Renovate reads the pointer with two
-regex managers: Docker Official lines use Docker versioning, and TrueSource
-lines use a regex versioning, because their tags are
+**4a. Lookup (local dry run, no GitHub).** Renovate reads the pointer with a
+regex manager and a regex versioning, because TrueSource tags are
 `<python>-photon-5-r<build>`. Docker versioning treats `photon-5-r1` and
 `photon-5-r11` as different suffixes and never offers one for the other.
 
@@ -173,15 +199,15 @@ Result:
 
 | Line | Current | Offered | Type |
 |---|---|---|---|
-| python-3.13 | `3.13.8-slim` | `3.13.18-slim` | patch (automerge) |
-| python-3.13 | `3.13.8-slim` | `3.15.3-slim` | minor (disabled: a new minor is a new line) |
-| python-3.14-truesource | `3.14.10-photon-5-r1` | `3.14.11-photon-5-r1` | patch (automerge) |
+| python-3.14 | `3.14.10-photon-5-r1` | `3.14.11-photon-5-r1` | patch (automerge) |
 | numpy-api deps | `numpy==2.3.5`, `requests==2.31.0` | `2.5.5`, `2.34.2` | minor (app team reviews) |
 
 Findings:
 - Without `separateMinorPatch` on the runtime lines, Renovate offers only the
   newest version (a minor), which the "new minor = new line" rule disables, so
-  no patch is ever proposed. `separateMinorPatch` can't sit in the same rule
+  no patch is ever proposed. Seen on the earlier Docker Hub line (3.13.8 had
+  3.15.3 available); TrueSource has only one minor today, but it will need the
+  same rule once 3.15 ships. `separateMinorPatch` can't sit in the same rule
   as `matchUpdateTypes`; it needs its own rule.
 - `renovate --platform=local` reads only committed files.
 - Renovate warns that a request to an internal host (the Harbor IP) will be
@@ -205,47 +231,40 @@ tags up on Broadcom's registry (`packageNameTemplate` rewrites
 `hostRules` entry from repo secrets. Upstream lists every release; Harbor
 lists only what it has cached.
 
-Run of 2026-12-15 (`gh workflow run renovate.yaml`):
-
-```
-INFO: Branch created (repository=warroyo/runtime-patching-lab, branch=renovate/patch-runtime-patches)
-INFO: PR created (repository=warroyo/runtime-patching-lab, branch=renovate/patch-runtime-patches)
-INFO: PR automerged (repository=warroyo/runtime-patching-lab, branch=renovate/patch-runtime-patches)
-```
-
-PR #1 "Update runtime patches (patch)", created 20:23:13Z, merged 20:23:15Z:
+Run of 2026-12-15 22:43:47Z (`gh workflow run renovate.yaml`), PR #5
+"update runtime …/photon-5/python to v3.14.11-photon-5-r1", created 22:44:25Z,
+automerged 22:44:28Z:
 
 ```diff
  data:
--  python-3.13: python:3.13.8-slim@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
--  python-3.14-truesource: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.10-photon-5-r1@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
-+  python-3.13: python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
-+  python-3.14-truesource: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480
+-  python-3.14: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.10-photon-5-r1@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
++  python-3.14: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480
 ```
 
 - The Harbor path stayed; only tag and digest changed. The digest Broadcom
   returned (`c0c7077c…`) is the one Harbor serves for that tag.
-- Same run, the app-team PR "Update dependency numpy to v2.5.5" opened and
-  waits for review (no automerge). The `requests` PR waits for the next run:
-  `config:recommended` caps new PRs at 2 an hour.
+- The Harbor proxy also had `3.14.10-photon-5-r5` and `-r11` cached. The
+  regex versioning ranks them below `3.14.11-photon-5-r1`, so Renovate went
+  straight to the newest patch.
+- The app-team PR "update dependency numpy to v2.5.5" stays open for review
+  (no automerge).
 
 Rollout (Argo CD Service, default polling, no webhook):
 
-| App | Synced | From merge |
-|---|---|---|
-| hello-a, hello-b, numpy-api | 20:24:24Z | 69s |
-| hello-c, hello-ts | 20:25:19Z | 124s |
-
-All Pods replaced within about 2.5 minutes, nobody touched an app repo:
+| After merge | What happened |
+|---|---|
+| 167s | all four Applications synced (22:47:15Z) |
+| 181s | all 8 Pods Ready on `sha256:c0c7077c…`, nobody touched an app repo |
 
 ```
-hello on Python 3.13.18 (/usr/local/bin/python)
 hello on Python 3.14.11 (/opt/bitnami/python/bin/python)
-numpy-api on Python 3.13.18: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so), requests 2.31.0
+numpy-api on Python 3.14.11: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-314-x86_64-linux-gnu.so), requests 2.34.2
 ```
 
-numpy's native extension, built against 3.13.8, loads unchanged on 3.13.18:
-patch releases keep the ABI, so a runtime patch needs no app rebuild.
+numpy's native extension, built against 3.14.10, loads unchanged on 3.14.11:
+patch releases keep the ABI, so a runtime patch needs no app rebuild. (The
+earlier Docker Hub run showed the same from 3.13.8 to 3.13.18, with the apps
+synced 69 to 124s after the merge.)
 
 **Reproducibility.** CI rebuilds of `hello` gave the same digest
 (`digest unchanged`, `SOURCE_DATE_EPOCH=0`, `rewrite-timestamp=true`). The
@@ -254,6 +273,11 @@ because transitive dependencies are not pinned. Use a hash-pinned lock file for
 the app volume.
 
 ### 5. Bad runtime: the rollout stalls, old Pods keep serving
+
+Not rerun on TrueSource: Broadcom publishes one Python minor for Photon 5, so
+there is no wrong minor to point the line at. This is the earlier run on the
+Docker Official line. Once a second TrueSource minor exists, the same test is
+one hand commit to `python-3.14`.
 
 A hand commit moved the `python-3.13` line to `python:3.14.2-slim` (a wrong
 minor; the policy admits it because the repository is the same). Pushed
@@ -296,9 +320,17 @@ actually pulled (`imageID`), and compares it with the pointer ConfigMap:
 
 ```
 $ pipeline/scripts/fleet.sh demo-ns
-python-3.13             sha256:168d3a5d10f2  current  pods=8  apps=hello-a,hello-b,hello-c,numpy-api
-python-3.14-truesource  sha256:c0c7077ccee4  current  pods=2  apps=hello-ts
+python-3.14  sha256:b72c8f68e439  current  pods=8  apps=hello-a,hello-b,hello-c,numpy-api
 ```
+
+Right after the patch in experiment 4 it said:
+
+```
+python-3.14  sha256:c0c7077ccee4  BEHIND  pods=8  apps=hello-a,hello-b,hello-c,numpy-api
+```
+
+The Pods were already on the new digest; the pointer ConfigMap was not (see
+the caveat below).
 
 With Prometheus, kube-state-metrics (already on VKS clusters in
 `tanzu-system-monitoring`) gives the same answer from `kube_pod_container_info`:
@@ -308,18 +340,17 @@ count by (image_spec) (kube_pod_container_info{namespace="demo-ns", container="a
 ```
 
 ```
-kube_pod_container_info{namespace="demo-ns",pod="hello-ts-787cd8996c-xprqp",...,container="app",image_spec="depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480",...,image_id="depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480"} 1
+kube_pod_container_info{namespace="demo-ns",pod="hello-a-6794dc58f5-vqhwf",...,container="app",image_spec="depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480",...,image_id="depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480"} 1
 ```
 
 So "which apps run the vulnerable runtime" is one query on one label: the
 runtime is a container image, and image volumes don't appear in
 `kube_pod_container_info`, so app findings and runtime findings never mix.
 
-Caveat seen during the rollback: right after the revert, `fleet.sh` said
-`BEHIND` for every 3.13 Pod. The Pods were already back on 3.13.18; the
-`platform` Application (which applies the pointer ConfigMap) had not refreshed
-yet. The Argo CD Service polls git every `timeout.reconciliation=300s` with
-`120s` jitter; it took 3m48s. The generated apps move faster (69 to 170s)
+Caveat: right after a pointer change, `fleet.sh` says `BEHIND` even though
+the Pods have moved, because the `platform` Application (which applies the
+pointer ConfigMap) has not refreshed The Argo CD Service polls git every `timeout.reconciliation=300s` with
+`120s` jitter; once it took 3m48s. The generated apps move faster (69 to 265s)
 because the ApplicationSet controller re-reads git every 30s
 (`requeueAfterSeconds`) and rewrites their `kustomize.images`, which makes
 Argo CD refresh them at once.
@@ -342,6 +373,10 @@ v2.34.2" (PR #4) for the app team, without automerge.
 numpy-api on Python 3.13.18: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so), requests 2.34.2
 ```
 
+Run on the earlier Docker Hub line; the path doesn't touch the runtime. On
+TrueSource the same volume rebuild (experiment 2) took 58s and shows
+`requests 2.34.2` on 3.14.
+
 Only `numpy-api` restarted; every other Pod kept running. The runtime didn't
 change. The 9.5 minutes from the digest commit to the sync is plain Argo CD
 polling (`timeout.reconciliation=300s` + `120s` jitter, plus repo-server
@@ -351,13 +386,24 @@ the wait; the lab can't receive one.
 
 ### 8. Rollback with git revert
 
-`git revert` of the bad pointer commit, pushed 13:52:27 local (20:52:27Z).
+`git revert` of the Renovate commit from experiment 4 (PR #5), pushed
+22:47:59Z: the line goes back to `3.14.10-photon-5-r1`.
+
+```sh
+git revert --no-edit $(git log --format=%H -1 --grep='v3.14.11-photon-5-r1')
+git push origin main
+```
 
 | After push | What happened |
 |---|---|
-| 125s | `hello-b` and `numpy-api` synced (20:54:32Z) |
-| 131s | every Pod back on 3.13.18 (`sha256:168d3a5d…`); the crash-looping Pod is gone |
-| 170s | `hello-a` and `hello-c` synced (20:55:17Z); `numpy-api` Healthy |
+| 256s | all four Applications synced (22:52:15Z) |
+| 265s | all 8 Pods Ready on 3.14.10 (`sha256:b72c8f68…`), all Healthy |
 
-The rollback is a normal pointer change: same path, same time as a patch.
-`hello-ts` (TrueSource line) never moved.
+The rollback is a normal pointer change: same path as a patch. The time from
+push to sync varies with when the ApplicationSet next reads git: 125 to 170s
+on the earlier Docker Hub run (reverting the bad bump in experiment 5), 256s
+here.
+
+Renovate's next hourly run offers 3.14.11 again and automerges it. To hold a
+line back, close the PR (Renovate then ignores that version) or add a
+`packageRules` entry with `allowedVersions`.
