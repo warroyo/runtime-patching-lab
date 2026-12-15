@@ -1,0 +1,67 @@
+# Two apps on the platform's python-3.13 runtime. The images hold only /app
+# and launch.json. The annotation lets the platform restart them after a
+# runtime rotation (operator.rotationRestarts).
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: brew-a
+  namespace: demo-ns
+  annotations:
+    brewlet.sh/restart-on-rotation: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: brew-a}
+  template:
+    metadata:
+      labels: {app: brew-a}
+      annotations:
+        runtime-image.brewlet.sh/app: python-3.13
+    spec:
+      runtimeClassName: brewlet
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: ttl.sh/rpl-brewlet-331b0295@sha256:bf239c4d9809526187146b8b18f4651120a59a14636e8997e0e8e4da6ab7058a
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: brew-b
+  namespace: demo-ns
+  annotations:
+    brewlet.sh/restart-on-rotation: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: brew-b}
+  template:
+    metadata:
+      labels: {app: brew-b}
+      annotations:
+        runtime-image.brewlet.sh/app: python-3.13
+    spec:
+      runtimeClassName: brewlet
+      securityContext:
+        runAsNonRoot: true
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: app
+          image: ttl.sh/rpl-brewlet-331b0295@sha256:bf239c4d9809526187146b8b18f4651120a59a14636e8997e0e8e4da6ab7058a
+          securityContext:
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}

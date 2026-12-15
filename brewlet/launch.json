@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "process": {
+    "command": ["/usr/local/bin/python3"],
+    "args": ["/app/src/main.py"],
+    "workingDir": "/app",
+    "env": [{"name": "PYTHONDONTWRITEBYTECODE", "value": "1"}]
+  }
+}

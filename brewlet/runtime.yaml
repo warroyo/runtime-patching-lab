@@ -1,0 +1,33 @@
+# Platform-approved runtime. The ID python-3.13 means this digest. Rotating
+# the runtime = changing spec.source.image to a new digest, same ID.
+apiVersion: node.brewlet.sh/v1alpha1
+kind: RuntimeImage
+metadata:
+  name: python-3.13
+spec:
+  source:
+    # python:3.13.8-alpine
+    image: registry-1.docker.io/library/python@sha256:3a77fbbb5bc88c0f63cc2692a13b011547f25ee93536e991544c452801856226
+  user:
+    uid: 65532
+    gid: 65532
+---
+apiVersion: node.brewlet.sh/v1alpha1
+kind: NodeProfile
+metadata:
+  name: brewlet
+spec:
+  nodePool:
+    key: brewlet/pool
+    names: [brewlet]
+  runtimeImages:
+    - id: python-3.13
+      install: Eager
+  rollout:
+    containerdRestart: validated
+    maxUnavailable: 1
+  tolerations:
+    - key: startup-taint.cluster-autoscaler.kubernetes.io/brewlet
+      operator: Equal
+      value: provisioning
+      effect: NoSchedule
