@@ -40,7 +40,7 @@ spec:
           images:
             - 'python-runtime={{ index .data .app.runtime }}'
       destination:
-        name: brewlet-test   # ManagedEntity clusterName
+        name: brewlet-test   # the cluster Secret's name
         namespace: demo-ns
       syncPolicy:
         automated:
