@@ -44,7 +44,7 @@
       "enabled": false
     },
     {
-      "description": "Runtime patches merge on their own, like a platform-owned stemcell bump.",
+      "description": "Runtime patches merge on their own, like a platform-owned stemcell bump, once verify-runtime has checked Broadcom's signature and provenance.",
       "matchDepTypes": [
         "runtime-line"
       ],
@@ -55,8 +55,7 @@
       "groupName": "runtime patches",
       "commitMessageTopic": "runtime {{depName}}",
       "automerge": true,
-      "automergeType": "pr",
-      "ignoreTests": true
+      "automergeType": "pr"
     },
     {
       "description": "App dependencies: the app team reviews these; a merge rebuilds the app volume.",
@@ -65,5 +64,6 @@
       ],
       "automerge": false
     }
-  ]
+  ],
+  "platformAutomerge": false
 }

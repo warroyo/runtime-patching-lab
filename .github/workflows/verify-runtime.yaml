@@ -1,0 +1,48 @@
+# Gate on the runtime pointer: every runtime line must be signed by Broadcom
+# and carry SLSA provenance before Renovate's PR can automerge. One check for
+# the whole fleet, at the one place a runtime enters it.
+#
+# Key: .github/cosign/truesource.pub, from
+# https://app-catalog.vmware.com/.well-known/cosign.pub, SHA256 thumbprint
+# D0:C7:C4:58:04:A0:A2:45:87:14:FE:8B:A8:AB:1B:58:DC:23:B6:8F:B0:33:91:53:6C:69:DB:75:50:52:F2:4E
+# Signatures are not in a public transparency log, hence --insecure-ignore-tlog.
+name: verify-runtime
+
+on:
+  pull_request:
+    paths: ["pipeline/platform/runtimes.yaml"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@v4.1.4
+        with:
+          cosign-release: v3.1.6
+      - uses: docker/login-action@v4
+        with:
+          registry: tanzu-platform-content.packages.broadcom.com
+          username: ${{ secrets.BROADCOM_REGISTRY_USERNAME }}
+          password: ${{ secrets.BROADCOM_REGISTRY_TOKEN }}
+
+      # The pointer holds the cluster's Harbor proxy-cache path; verify the
+      # same digest at Broadcom's registry.
+      - name: Verify signature and provenance of every runtime line
+        run: |
+          set -euo pipefail
+          yq '.data | to_entries | .[] | .key + " " + .value' pipeline/platform/runtimes.yaml |
+          while read -r line image; do
+            image=${image/depot.kube-system.svc\/tanzu-platform-content\//tanzu-platform-content.packages.broadcom.com/}
+            name=${image%@*}
+            ref="${name%:*}@${image#*@}"
+            echo "::group::$line ($ref)"
+            cosign verify --key .github/cosign/truesource.pub --insecure-ignore-tlog "$ref" > /dev/null
+            cosign verify-attestation --key .github/cosign/truesource.pub --insecure-ignore-tlog \
+              --type slsaprovenance1 "$ref" > /dev/null
+            echo "::endgroup::"
+            echo "$line: signed, SLSA provenance verified"
+          done
