@@ -113,7 +113,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <text x="32" y="580">code, requirements.txt</text>
 
 <text x="312" y="118" font-weight="600">Renovate (Action, hourly)</text>
-<text x="312" y="140">patch bumps only, automerge</text>
+<text x="312" y="140">patch bumps, automerge if signed</text>
 <text x="312" y="378" font-weight="600">apps/&lt;app&gt;</text>
 <text x="312" y="400">app.yaml: runtime line</text>
 <text x="312" y="420">kustomization: volume digest</text>
@@ -169,8 +169,8 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <!-- arrow labels -->
 <g font-size="12.5" fill="var(--mute)">
 <text x="224" y="113">tag lookup</text>
-<text x="434" y="182">1 PR,</text>
-<text x="434" y="198">automerged</text>
+<text x="434" y="182">1 PR, signature +</text>
+<text x="434" y="198">provenance verified</text>
 <text x="556" y="216">applied</text>
 <text x="560" y="300">git files</text>
 <text x="560" y="314">generator</text>
@@ -211,11 +211,11 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <div class="cols">
 <div class="card">
 <h3>Runtime patch</h3>
-<ul><li>Renovate found 3.14.11-photon-5-r1 on Broadcom's registry and wrote the Harbor path.</li><li>One automerged PR moved all four apps. No app repo, build or image changed.</li><li>numpy's cp314 extension, built on 3.14.10, loads unchanged on 3.14.11.</li></ul>
+<ul><li>Renovate found 3.14.11-photon-5-r1 on Broadcom's registry and wrote the Harbor path.</li><li>One PR, verified and automerged, moved all four apps. No app repo, build or image changed.</li><li>numpy's cp314 extension, built on 3.14.10, loads unchanged on 3.14.11.</li></ul>
 </div>
 <div class="card">
 <h3>Guardrails</h3>
-<ul><li>The admission policy denies an app's own tag, an undigested image, another repository and an unknown line.</li><li>A wrong Python minor on a line stalls only the app with native deps; its old Pods keep serving (run on a Docker Official line: TrueSource publishes one minor today).</li></ul>
+<ul><li>A pointer PR merges only if Broadcom's cosign signature and SLSA provenance verify; an unsigned digest fails the check.</li><li>The admission policy denies an app's own tag, an undigested image, another repository and an unknown line.</li><li>A wrong Python minor on a line stalls only the app with native deps; its old Pods keep serving (run on a Docker Official line: TrueSource publishes one minor today).</li></ul>
 </div>
 <div class="card">
 <h3>Dependency CVE</h3>
@@ -258,7 +258,7 @@ document.getElementById('cmp').innerHTML=r.map(([m,x,y])=>`<tr><td>${m}</td><td 
 for(const btn of document.querySelectorAll('.seg button'))btn.addEventListener('click',()=>{for(const o of document.querySelectorAll('.seg button'))o.setAttribute('aria-pressed',o===btn);draw(+btn.dataset.n)});
 draw(1000);
 const who=[
-['Runtime patch','platform/runtimes.yaml','Renovate, automerged','none','every app on the line'],
+['Runtime patch','platform/runtimes.yaml','Renovate, automerged after signature check','none','every app on the line'],
 ['New Python minor','platform/runtimes.yaml (new line)','platform team','app volumes with native deps','apps that switch line'],
 ['Dependency CVE','app-src/&lt;app&gt;/requirements.txt','app team reviews PR','that app volume (CI)','that one app'],
 ['Bad runtime','git revert of the pointer commit','platform team','none','every app on the line'],

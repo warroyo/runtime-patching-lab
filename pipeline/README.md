@@ -11,6 +11,7 @@ Service rolls it out. A runtime CVE needs no app rebuild.
 | Golden runtime images | TrueSource (Tanzu Hub) `photon-5/python`, pulled by the cluster through a Harbor proxy cache | `platform/runtimes.yaml` |
 | Runtime pointer | One ConfigMap-shaped YAML file in git | `platform/runtimes.yaml` |
 | New patches arrive | Renovate regex manager, patch bumps automerge | `../renovate.json` |
+| Only signed runtimes | cosign signature + SLSA provenance check on the pointer PR, gates automerge | `../.github/workflows/verify-runtime.yaml` |
 | Injection | Argo CD Service (Supervisor) ApplicationSet, matrix generator, `kustomize.images` | `bootstrap/applicationset.yaml` |
 | Apps never name a runtime | ValidatingAdmissionPolicy, pointer ConfigMap as param | `platform/runtime-policy.yaml` |
 | App code + dependencies | App volume (`FROM scratch`) built by GitHub Actions, scanned with Trivy | `app-src/`, `../.github/workflows/app-volumes.yaml` |
@@ -325,6 +326,44 @@ synced 69 to 124s after the merge.)
 because transitive dependencies are not pinned. Use a hash-pinned lock file for
 the app volume.
 
+**4c. Verify Broadcom's signature and provenance before automerge.**
+TrueSource images are signed with cosign and carry a SLSA v1 provenance
+attestation (`.sig` and `.att` next to each digest; the Harbor proxy caches
+both). `.github/workflows/verify-runtime.yaml` runs on every pointer PR and
+verifies each runtime line at Broadcom's registry with the public key from
+Broadcom's docs (committed as `.github/cosign/truesource.pub`, thumbprint
+`D0:C7:C4:58:…:50:52:F2:4E`). The signatures are not in a public transparency
+log, so the docs' command uses `--insecure-ignore-tlog`.
+
+```sh
+cosign verify --key .github/cosign/truesource.pub --insecure-ignore-tlog "$ref" > /dev/null
+cosign verify-attestation --key .github/cosign/truesource.pub --insecure-ignore-tlog \
+  --type slsaprovenance1 "$ref" > /dev/null
+```
+
+`renovate.json` no longer sets `ignoreTests`, so Renovate automerges only once
+the check is green, and `platformAutomerge: false` makes Renovate merge itself:
+the repo has no required checks, so GitHub's native auto-merge would merge
+before the check finished.
+
+| Case | Result |
+|---|---|
+| Renovate PR #6 (`3.14.11-photon-5-r1`, `sha256:c0c7077c…`) | `verify` passed: signature verified against the key, SLSA provenance verified |
+| PR #7: right tag, a digest Broadcom never signed | `verify` failed: `Error: no signatures found` (exit 10) |
+
+The provenance names the build (`predicateType: https://slsa.dev/provenance/v1`)
+and its base image by digest, and its subjects are the index and each
+platform manifest.
+
+One check covers the whole fleet: in a rebuild model, every app pipeline
+would have to verify its own base image.
+
+Finding: Renovate did not automerge PR #6 even with the check green:
+`Disabling automerge because PR was merged previously`. The same version
+(PR #5) had been merged and then reverted in experiment 8. After a rollback,
+Renovate won't push that version back on its own; a person merges it. PR #6
+was merged by hand at 23:37:38Z.
+
 ### 5. Bad runtime: the rollout stalls, old Pods keep serving
 
 Not rerun on TrueSource: Broadcom publishes one Python minor for Photon 5, so
@@ -457,6 +496,7 @@ push to sync varies with when the ApplicationSet next reads git: 125 to 170s
 on the earlier Docker Hub run (reverting the bad bump in experiment 5), 256s
 here.
 
-Renovate's next hourly run offers 3.14.11 again and automerges it. To hold a
-line back, close the PR (Renovate then ignores that version) or add a
-`packageRules` entry with `allowedVersions`.
+Renovate's next run offers 3.14.11 again, but won't automerge it, because that
+version was merged before (see 4c). To hold a line back, close the PR (Renovate
+then ignores that version) or add a `packageRules` entry with
+`allowedVersions`.
