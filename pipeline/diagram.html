@@ -197,6 +197,11 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <div class="rows" id="bad"></div>
 </div>
 <div class="card">
+<h3>Dependency CVE</h3>
+<p>App team merges the <code>requests</code> 2.31.0 to 2.34.2 PR. Only numpy-api rebuilds and restarts.</p>
+<div class="rows" id="dep"></div>
+</div>
+<div class="card">
 <h3>Rollback</h3>
 <p><code>git revert</code> of the bad pointer commit.</p>
 <div class="rows" id="back"></div>
@@ -219,6 +224,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 const rows=(id,items,max)=>{document.getElementById(id).innerHTML=items.map(([t,l,v,on])=>`<div class="row"><span class="t">${t}</span><div class="bar${on?' on':''}"><span style="width:${Math.max(4,v/max*100)}%"></span><b class="${v/max>.55&&!on?'inv':''}" style="${v/max>.55&&!on?'color:var(--bg)':''}">${l}</b></div></div>`).join('')};
 rows('patch',[['0s','PR merged',2,false],['69s','3 apps synced',69,false],['124s','all 5 synced',124,true],['~150s','every Pod replaced',150,false]],150);
 rows('bad',[['169s','hello apps on 3.14.2, fine',169,false],['227s','numpy-api Degraded',227,true],['throughout','old numpy-api Pods kept serving',227,false]],227);
+rows('dep',[['0s','PR merged',2,false],['84s','volume rebuilt, digest pinned',84,false],['~11 min','numpy-api synced, 1 app restarted',671,true]],671);
 rows('back',[['0s','revert pushed',2,false],['125s','first apps synced',125,false],['131s','every Pod back on 3.13.18',131,false],['170s','numpy-api Healthy',170,true]],170);
 const who=[
 ['Runtime patch','platform/runtimes.yaml','Renovate, automerged','none','every app on the line'],

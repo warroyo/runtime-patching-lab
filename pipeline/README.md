@@ -326,7 +326,28 @@ Argo CD refresh them at once.
 
 ### 7. Dependency CVE: rebuild only the app volume
 
-Pending.
+Trivy on the `numpy-api` volume reported three MEDIUM CVEs in `requests`
+2.31.0 (CVE-2024-35195, fixed 2.32.0; CVE-2024-47081, fixed 2.32.4;
+CVE-2026-25645, fixed 2.33.0). Renovate opened "update dependency requests to
+v2.34.2" (PR #4) for the app team, without automerge.
+
+| Time (UTC) | Step |
+|---|---|
+| 20:58:58 | app team merges PR #4 (`requests==2.31.0` to `requests==2.34.2`) |
+| 21:00:22 | CI rebuilt the volume against the line's current runtime, Trivy shows `deps/requests-2.34.2.dist-info/METADATA ... 0`, bot commit `apps: numpy-api volume sha256:bfcd1070…` (84s) |
+| 21:10:00 | Argo CD syncs `numpy-api` |
+| 21:10:09 | both new Pods Ready |
+
+```
+numpy-api on Python 3.13.18: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so), requests 2.34.2
+```
+
+Only `numpy-api` restarted; every other Pod kept running. The runtime didn't
+change. The 9.5 minutes from the digest commit to the sync is plain Argo CD
+polling (`timeout.reconciliation=300s` + `120s` jitter, plus repo-server
+caching): an app's own commit doesn't change its generated Application spec, so
+the ApplicationSet doesn't trigger a refresh. A git webhook to Argo CD removes
+the wait; the lab can't receive one.
 
 ### 8. Rollback with git revert
 
