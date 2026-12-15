@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: hello-b
   labels:
-    runtime.example.com/line: python-3.13
+    runtime.example.com/line: python-3.14
 spec:
   replicas: 2
   # Fail fast: a runtime that breaks the app marks the Deployment (and the
@@ -20,7 +20,7 @@ spec:
     metadata:
       labels:
         app: hello-b
-        runtime.example.com/line: python-3.13
+        runtime.example.com/line: python-3.14
     spec:
       securityContext:
         runAsNonRoot: true
