@@ -1,0 +1,9 @@
+# App volume with a native dependency. Dependencies are resolved at build time
+# against the runtime line (python 3.13, glibc), then copied into an OS-free
+# image. Nothing is installed on the node or in the runtime image.
+FROM python:3.13.8-slim AS deps
+RUN pip install --no-cache-dir --target /deps numpy==2.3.5
+
+FROM scratch
+COPY --from=deps /deps /deps
+COPY main.py /main.py

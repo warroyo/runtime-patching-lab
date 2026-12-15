@@ -9,6 +9,7 @@ the platform owns the runtime and recycles apps.
 | `cnb/` | Cloud Native Buildpacks: `pack rebase` onto a patched run image |
 | `image-volume/` | Runtime as the container image, app as an image volume |
 | `gitops/` | Image volumes plus a runtime pointer in git: an Argo CD ApplicationSet sets the runtime image on every app with `kustomize.images` |
+| `native/` | An image volume carrying numpy (native `.so` files) on the unmodified Python runtime |
 | `brewlet/` | [Brewlet](https://github.com/microsoft/brewlet): node-resident runtimes, rotated by the platform |
 | `app/` | The demo app (a stdlib HTTP server that prints its Python version) |
 
