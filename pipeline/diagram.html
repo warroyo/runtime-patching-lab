@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Runtime patch pipeline</title>
-<meta name="claude:search" content="An architecture diagram of a Cloud Foundry-style runtime patching pipeline on VMware VKS: Renovate bumps a digest-pinned runtime pointer in git, an Argo CD ApplicationSet injects it into every app, and Pods run a TrueSource runtime image with the app mounted as an image volume. Below the diagram, timed results from the lab runs: a patch rollout, a bad bump and a git revert rollback.">
+<meta name="claude:search" content="An architecture diagram of a Cloud Foundry-style runtime patching pipeline on VMware VKS: Renovate bumps a digest-pinned runtime pointer in git, an Argo CD ApplicationSet injects it into every app, and Pods run a TrueSource runtime image with the app mounted as an image volume. Below the diagram, what one runtime CVE costs across N apps when every app is rebuilt from a base image, compared with patching the runtime once, plus what the lab verified.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Hanken+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -42,6 +42,18 @@ table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--plane);vertical-align:top}
 th{font-weight:600}
 code{font-size:.92em;overflow-wrap:anywhere}
+.seg{display:inline-flex;gap:0;margin:0 0 18px;border:1.5px solid var(--ink)}
+.seg button{font:inherit;font-size:15px;font-weight:600;padding:8px 18px;background:var(--panel);color:var(--ink);border:0;cursor:pointer}
+.seg button+button{border-left:1.5px solid var(--ink)}
+.seg button[aria-pressed=true]{background:var(--hi);color:var(--hiink)}
+.cmp td.n{font-size:20px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cmp td.b{background:color-mix(in srgb,var(--hi) 22%,transparent)}
+.cmp th.b{background:var(--hi);color:var(--hiink);padding-left:12px}
+.cmp td.b{padding-left:12px}
+.cmp small{display:block;font-size:13px;font-weight:400;color:var(--mute)}
+.note{color:var(--mute);font-size:15px;max-width:80ch;margin:16px 0 0}
+.band:not(.plane) .card{background:var(--plane)}
+.card ul{margin:0;padding-left:18px;color:var(--mute);font-size:15px}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
@@ -54,7 +66,7 @@ code{font-size:.92em;overflow-wrap:anywhere}
 
 <figure>
 <div class="scroll">
-<svg class="d" viewBox="0 0 1200 740" role="img" aria-label="Runtime patch pipeline: Renovate looks up TrueSource and Docker Hub tags and merges a bump to the runtime pointer in git; an Argo CD ApplicationSet on the Supervisor combines the pointer with each app's runtime line and syncs Deployments to the VKS cluster; Pods pull the runtime through the Harbor proxy cache and the app volume from GHCR; a ValidatingAdmissionPolicy only admits digest-pinned runtimes from the line's repository.">
+<svg class="d" viewBox="0 0 1200 740" role="img" aria-label="Runtime patch pipeline: Renovate looks up TrueSource tags on Broadcom's registry and merges a bump to the runtime pointer in git; an Argo CD ApplicationSet on the Supervisor combines the pointer with each app's runtime line and syncs Deployments to the VKS cluster; Pods pull the runtime through the Harbor proxy cache and the app volume from GHCR; a ValidatingAdmissionPolicy only admits digest-pinned runtimes from the line's repository.">
 <defs>
 <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker>
 </defs>
@@ -75,7 +87,6 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <!-- boxes -->
 <g fill="var(--panel)" stroke="currentColor" stroke-width="1.5">
 <rect x="20" y="92" width="200" height="66"/>
-<rect x="20" y="184" width="200" height="56"/>
 <rect x="20" y="532" width="200" height="66"/>
 <rect x="300" y="92" width="250" height="66"/>
 <rect x="300" y="352" width="250" height="84"/>
@@ -98,8 +109,6 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <g font-size="14" fill="currentColor">
 <text x="32" y="118" font-weight="600">Broadcom registry</text>
 <text x="32" y="140">TrueSource Python images</text>
-<text x="32" y="208" font-weight="600">Docker Hub</text>
-<text x="32" y="228">Official python images</text>
 <text x="32" y="558" font-weight="600">App team</text>
 <text x="32" y="580">code, requirements.txt</text>
 
@@ -127,20 +136,19 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <text x="952" y="242">line's repo, digest-pinned</text>
 <text x="952" y="326" font-weight="600">Pod (restricted, uid 65532)</text>
 <text x="968" y="376" font-weight="600">runtime container</text>
-<text x="968" y="398">python@sha256 from pointer</text>
+<text x="968" y="398">TrueSource, pinned digest</text>
 <text x="968" y="458" font-weight="600">app image volume</text>
 <text x="968" y="480">/app, read-only</text>
 </g>
 <g font-size="15" fill="#111">
 <text x="312" y="240" font-weight="700">runtimes.yaml (the pointer)</text>
-<text x="312" y="262">python-3.13: python:3.13.18…@sha256</text>
-<text x="312" y="282">python-3.14-truesource: …@sha256</text>
+<text x="312" y="262">python-3.14: …/photon-5/python:</text>
+<text x="312" y="282">3.14.11-photon-5-r1@sha256:…</text>
 </g>
 
 <!-- arrows -->
 <g fill="none" stroke="currentColor" stroke-width="1.6" marker-end="url(#ah)">
 <path d="M220 120 L298 120"/>
-<path d="M220 206 L260 206 L260 144 L298 144"/>
 <path d="M425 158 L425 210"/>
 <path d="M550 232 L618 226"/>
 <path d="M550 276 L618 330"/>
@@ -161,8 +169,8 @@ code{font-size:.92em;overflow-wrap:anywhere}
 <!-- arrow labels -->
 <g font-size="12.5" fill="var(--mute)">
 <text x="224" y="113">tag lookup</text>
-<text x="434" y="182">PR, merged</text>
-<text x="434" y="198">in 2s</text>
+<text x="434" y="182">1 PR,</text>
+<text x="434" y="198">automerged</text>
 <text x="556" y="216">applied</text>
 <text x="560" y="300">git files</text>
 <text x="560" y="314">generator</text>
@@ -184,27 +192,38 @@ code{font-size:.92em;overflow-wrap:anywhere}
 </div></section>
 
 <section class="band plane"><div class="wrap">
-<h2>What the lab runs showed</h2>
+<h2>One runtime CVE, N apps</h2>
+<p class="lede" style="margin-bottom:18px">Faster means the work doesn't grow with the fleet. Estimated from lab measurements: the TrueSource runtime is one 176 MB layer, and a CI build, scan and push of an app takes about a minute.</p>
+<div class="seg" role="group" aria-label="Number of apps">
+<button type="button" data-n="10" aria-pressed="false">10 apps</button><button type="button" data-n="100" aria-pressed="false">100 apps</button><button type="button" data-n="1000" aria-pressed="true">1,000 apps</button>
+</div>
+<div class="scroll">
+<table class="stack cmp">
+<thead><tr><th>Per runtime CVE</th><th>Rebuild every app <small>each image is FROM the runtime</small></th><th class="b">Patch the runtime once <small>runtime image + app image volume</small></th></tr></thead>
+<tbody id="cmp"></tbody>
+</table>
+</div>
+<p class="note">Both models restart every Pod; that cost is the same. An app on the runtime pointer is still rebuilt when its own code or dependencies change, or when it moves to a new Python minor: the app team's changes, on the app team's schedule. A runtime patch never is.</p>
+</div></section>
+
+<section class="band"><div class="wrap">
+<h2>What the lab verified</h2>
 <div class="cols">
 <div class="card">
 <h3>Runtime patch</h3>
-<p>Renovate PR #1: 3.13.8 to 3.13.18, TrueSource 3.14.10 to 3.14.11. Default Argo CD polling, no webhook.</p>
-<div class="rows" id="patch"></div>
+<ul><li>Renovate found 3.14.11-photon-5-r1 on Broadcom's registry and wrote the Harbor path.</li><li>One automerged PR moved all four apps. No app repo, build or image changed.</li><li>numpy's cp314 extension, built on 3.14.10, loads unchanged on 3.14.11.</li></ul>
 </div>
 <div class="card">
-<h3>Bad bump</h3>
-<p>Pointer moved the 3.13 line to Python 3.14.2 by mistake. numpy's cp313 extension can't load on 3.14.</p>
-<div class="rows" id="bad"></div>
+<h3>Guardrails</h3>
+<ul><li>The admission policy denies an app's own tag, an undigested image, another repository and an unknown line.</li><li>A wrong Python minor on a line stalls only the app with native deps; its old Pods keep serving (run on a Docker Official line: TrueSource publishes one minor today).</li></ul>
 </div>
 <div class="card">
 <h3>Dependency CVE</h3>
-<p>App team merges the <code>requests</code> 2.31.0 to 2.34.2 PR. Only numpy-api rebuilds and restarts.</p>
-<div class="rows" id="dep"></div>
+<ul><li>The app team merges the <code>requests</code> PR. CI rebuilds that one app volume against the line's runtime and pins it.</li><li>Only that app restarts.</li></ul>
 </div>
 <div class="card">
-<h3>Rollback</h3>
-<p><code>git revert</code> of the bad pointer commit.</p>
-<div class="rows" id="back"></div>
+<h3>Rollback and fleet view</h3>
+<ul><li><code>git revert</code> of the pointer commit takes the same path as a patch.</li><li><code>fleet.sh</code> and <code>kube_pod_container_info</code> show which apps run which runtime digest.</li></ul>
 </div>
 </div>
 </div></section>
@@ -221,16 +240,29 @@ code{font-size:.92em;overflow-wrap:anywhere}
 
 <script>
 {
-const rows=(id,items,max)=>{document.getElementById(id).innerHTML=items.map(([t,l,v,on])=>`<div class="row"><span class="t">${t}</span><div class="bar${on?' on':''}"><span style="width:${Math.max(4,v/max*100)}%"></span><b class="${v/max>.55&&!on?'inv':''}" style="${v/max>.55&&!on?'color:var(--bg)':''}">${l}</b></div></div>`).join('')};
-rows('patch',[['0s','PR merged',2,false],['69s','3 apps synced',69,false],['124s','all 5 synced',124,true],['~150s','every Pod replaced',150,false]],150);
-rows('bad',[['169s','hello apps on 3.14.2, fine',169,false],['227s','numpy-api Degraded',227,true],['throughout','old numpy-api Pods kept serving',227,false]],227);
-rows('dep',[['0s','PR merged',2,false],['84s','volume rebuilt, digest pinned',84,false],['~11 min','numpy-api synced, 1 app restarted',671,true]],671);
-rows('back',[['0s','revert pushed',2,false],['125s','first apps synced',125,false],['131s','every Pod back on 3.13.18',131,false],['170s','numpy-api Healthy',170,true]],170);
+const gb=n=>{const v=n*0.176;return v<10?v.toFixed(1)+' GB':Math.round(v)+' GB'};
+const hrs=m=>m<60?m+' min':(m/60<10?(m/60).toFixed(1):Math.round(m/60))+' h';
+const fmt=n=>n.toLocaleString('en-US');
+const draw=n=>{const r=[
+['Pull requests',fmt(n)+'<small>one per app repo</small>','1<small>the pointer</small>'],
+['Approvals',fmt(n)+'<small>app teams, or automerges that each need a green pipeline</small>','0<small>platform automerge</small>'],
+['Image builds',fmt(n),'0'],
+['CI time, 1 min per app',hrs(n),'0'],
+['CI time, 10 min per app',hrs(n*10),'0'],
+['Runtime layer pushed',gb(n)+'<small>176 MB per app repo without cross-repo mounts</small>','176 MB<small>cached once by Harbor</small>'],
+['Scans reporting the same CVE',fmt(n),'1<small>the runtime</small>'],
+['App contents',fmt(n)+' rebuilt<small>unpinned dependencies can drift</small>','unchanged<small>same app volume digest</small>'],
+['Pod restarts',fmt(n),fmt(n)],
+['Fleet patched when','the slowest pipeline and owner finish','one commit has synced']];
+document.getElementById('cmp').innerHTML=r.map(([m,x,y])=>`<tr><td>${m}</td><td class="n">${x}</td><td class="n b">${y}</td></tr>`).join('')};
+for(const btn of document.querySelectorAll('.seg button'))btn.addEventListener('click',()=>{for(const o of document.querySelectorAll('.seg button'))o.setAttribute('aria-pressed',o===btn);draw(+btn.dataset.n)});
+draw(1000);
 const who=[
 ['Runtime patch','platform/runtimes.yaml','Renovate, automerged','none','every app on the line'],
 ['New Python minor','platform/runtimes.yaml (new line)','platform team','app volumes with native deps','apps that switch line'],
 ['Dependency CVE','app-src/&lt;app&gt;/requirements.txt','app team reviews PR','that app volume (CI)','that one app'],
-['Bad runtime','git revert of the pointer commit','platform team','none','every app on the line']];
+['Bad runtime','git revert of the pointer commit','platform team','none','every app on the line'],
+['App code change','app-src/&lt;app&gt;/','app team','that app volume (CI)','that one app']];
 document.getElementById('who').innerHTML=who.map(r=>'<tr>'+r.map(c=>`<td>${c}</td>`).join('')+'</tr>').join('');
 }
 </script>
