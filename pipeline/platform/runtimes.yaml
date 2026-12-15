@@ -12,5 +12,5 @@ metadata:
   name: platform-runtimes
   namespace: platform-runtimes
 data:
-  python-3.13: python:3.14.2-slim@sha256:1a3c6dbfd2173971abba880c3cc2ec4643690901f6ad6742d0827bae6cefc925
+  python-3.13: python:3.13.18-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
   python-3.14-truesource: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480
