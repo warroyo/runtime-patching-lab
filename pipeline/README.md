@@ -80,6 +80,59 @@ can't set it (`applicationSet` takes only `enabled`, `replicas`, `resources`,
 `proxy`). Each app is still protected by its own rolling update:
 `maxUnavailable: 0`, a readiness probe and `progressDeadlineSeconds: 60`.
 
+## At scale: rebuild every app vs patch the runtime once
+
+"Faster" here means the work per runtime CVE as the number of apps grows, not
+the seconds a rollout takes. This is an estimate from numbers measured in the
+lab, not a fleet run.
+
+Measured inputs:
+
+| Input | Value |
+|---|---|
+| TrueSource `photon-5/python:3.14.11-photon-5-r1`, amd64 | 1 layer, 176 MB compressed |
+| `hello` app volume | 384 bytes |
+| `numpy-api` app volume (numpy, requests) | 21.6 MB |
+| CI build + scan + push per app volume | 28 to 63s (lab apps; real app pipelines with tests take longer) |
+| Renovate PR for a runtime patch | 1 PR, automerged in 3s |
+
+**Model A, rebuild:** each app's image is `FROM` the runtime. A runtime CVE
+means a new base image in every app.
+**Model B, runtime pointer:** the runtime is the container image, the app is
+an image volume. A runtime CVE means one pointer commit.
+
+Per runtime CVE, N apps:
+
+| | A: rebuild every app | B: runtime pointer + image volume |
+|---|---|---|
+| PRs / commits | N (one per app repo) | 1 |
+| Approvals | N app teams (or N automerges that each need a green pipeline) | 0 (platform automerge) |
+| Image builds | N | 0 |
+| Image scans | N, each reporting the same runtime CVE | 1, the runtime, upstream |
+| Bytes pushed to the registry | N × (app layer + 176 MB runtime layer, unless the registry mounts it across repos) | 0 (Harbor caches the runtime once, 176 MB) |
+| What changes in the app | whatever the rebuild re-resolves: unpinned dependencies drift (the lab's `numpy-api` got a new digest from an unchanged `requirements.txt`) | nothing: the app volume digest is the same |
+| Pod restarts | N | N |
+| Fleet is patched when | the slowest of N pipelines and N owners is done | one commit has synced |
+
+Worked out at lab build speed (about 1 min per app) with 20 concurrent CI
+runners:
+
+| N apps | A: builds | A: CI time | A: wall clock, CI only | A: runtime bytes pushed (no cross-repo mount) | B |
+|---|---|---|---|---|---|
+| 10 | 10 | 10 min | 1 min | 1.8 GB | 1 commit, 0 builds |
+| 100 | 100 | 1.7 h | 5 min | 17.6 GB | 1 commit, 0 builds |
+| 1,000 | 1,000 | 17 h | 50 min | 176 GB | 1 commit, 0 builds |
+
+The CI column is the best case. With a 10-minute real pipeline, 1,000 apps
+is 167 runner-hours per CVE, and the wall clock is set by review queues and
+failing builds, not by runners. Model B's cost doesn't grow with N: the only
+per-app work is the Pod restart, which both models pay.
+
+Model B still rebuilds an app when the app changes: its own code, a
+dependency CVE (experiment 7), or a move to a new runtime minor (native
+extensions need the matching ABI, experiment 5). Those are the app team's
+changes, on the app team's schedule. A runtime patch never is.
+
 ## Experiments
 
 Every app runs on TrueSource except where an experiment says otherwise.
