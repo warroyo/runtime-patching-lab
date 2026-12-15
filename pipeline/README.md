@@ -106,11 +106,49 @@ error: failed to create deployment: deployments.apps "rogue" is forbidden: Valid
 
 ### 2. App volumes from CI (the "restage" path)
 
-Pending.
+`.github/workflows/app-volumes.yaml` builds each app volume on a push to
+`pipeline/app-src/**`. Dependencies resolve against the app's runtime line:
+the job reads the line from `app.yaml`, then the line's image from the pointer,
+and passes it as `RUNTIME` to the `pip install --target` stage. The job pushes
+the volume to GHCR, scans it with Trivy, and commits the new digest into every
+app's `kustomization.yaml` that uses it.
+
+Result: both volumes built (38s and 48s) as public GHCR packages, and the
+bot commits pinned the digests (`apps: hello volume sha256:852e8930…`,
+`apps: numpy-api volume sha256:7398a90a…`). Trivy reads Python packages from
+the `FROM scratch` volume (`deps/requests-2.31.0.dist-info/METADATA`,
+`python-pkg`), so the app volume gets its own report, owned by the app team.
+With `severity: HIGH,CRITICAL` it showed nothing, because the `requests`
+2.31.0 CVEs are MEDIUM; the scan now includes MEDIUM.
 
 ### 3. First rollout: TrueSource runtime + app volumes
 
-Pending.
+`kubectl apply -f pipeline/bootstrap/` on the Supervisor: the ApplicationSet
+generated five Applications, all Synced and Healthy in under 45s. The policy
+admitted every Deployment.
+
+```
+$ kubectl -n demo-ns logs deploy/hello-ts
+hello on Python 3.14.10 (/opt/bitnami/python/bin/python)
+$ kubectl -n demo-ns logs deploy/hello-a
+hello on Python 3.13.8 (/usr/local/bin/python)
+$ kubectl -n demo-ns logs deploy/numpy-api
+numpy-api on Python 3.13.8: numpy 2.3.5 (/app/deps/numpy/_core/_multiarray_umath.cpython-313-x86_64-linux-gnu.so), requests 2.31.0
+```
+
+```
+$ kubectl -n demo-ns get pods -o json | jq -r '.items[] | "\(.metadata.labels.app)\t\(.status.containerStatuses[0].imageID)"' | sort -u
+hello-a    docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+hello-b    docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+hello-c    docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+hello-ts   depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python@sha256:b72c8f68e439aa8875f5ec93a23e5b8c90a7ba188f1c60f59ad5c3572afa3103
+numpy-api  docker.io/library/python@sha256:087a9f3b880e8b2c7688debb9df2a5106e060225ebd18c264d5f1d7a73399db0
+```
+
+The TrueSource (Bitnami, Photon 5) image runs unmodified as the runtime
+container, as uid 65532 under `restricted` Pod Security. Its `PATH` puts
+`/opt/bitnami/python/bin` first, so the same `command: ["python", "/app/main.py"]`
+works on both runtime families.
 
 ### 4. Runtime patch: Renovate PR, automerge, rollout
 

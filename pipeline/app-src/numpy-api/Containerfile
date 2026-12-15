@@ -1,3 +1,4 @@
+# check=skip=InvalidDefaultArgInFrom
 # App volume with dependencies. They are resolved against the app's runtime
 # line (CI passes the line's current image as RUNTIME), then copied into an
 # OS-free image. Native extensions (.so) need the same minor and libc as the
