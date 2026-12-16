@@ -8,4 +8,4 @@ resources:
 images:
   - name: igbinary-api
     newName: ghcr.io/warroyo/runtime-patching-lab/igbinary-api
-    digest: sha256:a07e3153da7aa46fa7014596a66bea371159b2d14e9834297e42c09de04d0d71
+    digest: sha256:f66628f2cebb028d4cc9c979f2ce5cdac5d7eb6b088ed55937a3a9db9523887b
