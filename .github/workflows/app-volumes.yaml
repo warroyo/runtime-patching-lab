@@ -23,7 +23,7 @@ jobs:
     strategy:
       max-parallel: 1   # each job commits to main
       matrix:
-        image: [hello, numpy-api]
+        image: [hello, igbinary-api]
     env:
       IMAGE: ghcr.io/${{ github.repository }}/${{ matrix.image }}
       SOURCE_DATE_EPOCH: "0"   # reproducible: unchanged source = unchanged digest

@@ -4,8 +4,8 @@ namespace: demo-ns
 resources:
   - deployment.yaml
 # The app team pins its own app volume (CI updates this digest).
-# The runtime image (python-runtime) is set by the platform's ApplicationSet.
+# The runtime image (platform-runtime) is set by the platform's ApplicationSet.
 images:
   - name: hello
     newName: ghcr.io/warroyo/runtime-patching-lab/hello
-    digest: sha256:852e89308c32e29eae1d72ec1b0137d03ed4d09607571c6105f9e80b991f3376
+    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000

@@ -1,0 +1,4 @@
+# The Python runtime line this lab first ran on (TrueSource python, photon-5).
+# Not live: the pipeline now runs PHP. Kept as a second-language example.
+data:
+  python-3.14: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/python:3.14.11-photon-5-r1@sha256:c0c7077ccee48d5151b973bc35e8e9dd2151e81c325e52e035ca205d152db480

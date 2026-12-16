@@ -1,4 +1,4 @@
 # Read by the ApplicationSet. The app team picks a runtime line;
 # the platform decides which image that line means.
 app:
-  runtime: python-3.14
+  runtime: php-8.5

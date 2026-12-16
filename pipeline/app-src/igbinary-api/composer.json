@@ -1,0 +1,13 @@
+{
+    "name": "runtime-patching-lab/igbinary-api",
+    "description": "App volume with Composer dependencies and a native extension.",
+    "type": "project",
+    "require": {
+        "php": "~8.5.0",
+        "guzzlehttp/psr7": "^2.7"
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true
+    }
+}

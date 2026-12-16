@@ -3,7 +3,7 @@ kind: Deployment
 metadata:
   name: hello-c
   labels:
-    runtime.example.com/line: python-3.14
+    runtime.example.com/line: php-8.5
 spec:
   replicas: 2
   # Fail fast: a runtime that breaks the app marks the Deployment (and the
@@ -20,7 +20,7 @@ spec:
     metadata:
       labels:
         app: hello-c
-        runtime.example.com/line: python-3.14
+        runtime.example.com/line: php-8.5
     spec:
       securityContext:
         runAsNonRoot: true
@@ -29,13 +29,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: python-runtime   # placeholder, replaced by the platform
-          command: ["python", "/app/main.py"]
-          env:
-            - name: PYTHONPATH
-              value: /app/deps
-            - name: PYTHONDONTWRITEBYTECODE
-              value: "1"
+          image: platform-runtime   # placeholder, replaced by the platform
+          command: ["php", "-S", "0.0.0.0:8080", "-t", "/app"]
           ports:
             - containerPort: 8080
           readinessProbe:

@@ -4,7 +4,7 @@
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
-  name: python-apps
+  name: runtime-apps
   namespace: platform-9pq9n
 spec:
   goTemplate: true
@@ -38,7 +38,7 @@ spec:
         path: '{{ .path.path }}'
         kustomize:
           images:
-            - 'python-runtime={{ index .data .app.runtime }}'
+            - 'platform-runtime={{ index .data .app.runtime }}'
       destination:
         name: brewlet-test   # the cluster Secret's name
         namespace: demo-ns

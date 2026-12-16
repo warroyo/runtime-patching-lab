@@ -1,0 +1,28 @@
+# check=skip=InvalidDefaultArgInFrom
+# App volume with Composer dependencies and a native extension. Both build
+# against the app's runtime line (CI passes the line's current image as
+# RUNTIME), then are copied into an OS-free image. The extension is compiled
+# for this PHP minor's module API, so a new minor is a new line and a rebuild.
+ARG RUNTIME
+
+FROM ${RUNTIME} AS deps
+WORKDIR /src
+COPY composer.json composer.lock ./
+RUN composer install --no-dev --no-interaction --no-progress --classmap-authoritative
+
+# The runtime has phpize and php-config but no compiler: add one in this stage
+# only. Nothing from it reaches the app volume except the .so.
+FROM ${RUNTIME} AS ext
+ARG IGBINARY_VERSION=3.2.17RC1   # first release that builds on PHP 8.5
+RUN tdnf install -y gcc make autoconf binutils glibc-devel linux-api-headers \
+ && cd /tmp \
+ && pecl download "igbinary-${IGBINARY_VERSION}" \
+ && tar xzf "igbinary-${IGBINARY_VERSION}.tgz" \
+ && cd "igbinary-${IGBINARY_VERSION}" \
+ && phpize && ./configure && make -j"$(nproc)" \
+ && mkdir /ext && cp modules/igbinary.so /ext/
+
+FROM scratch
+COPY --from=deps /src/vendor /vendor
+COPY --from=ext /ext /ext
+COPY index.php /index.php

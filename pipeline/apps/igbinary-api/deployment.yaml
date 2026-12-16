@@ -1,9 +1,9 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: numpy-api
+  name: igbinary-api
   labels:
-    runtime.example.com/line: python-3.14
+    runtime.example.com/line: php-8.5
 spec:
   replicas: 2
   # Fail fast: a runtime that breaks the app marks the Deployment (and the
@@ -15,12 +15,12 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: numpy-api
+      app: igbinary-api
   template:
     metadata:
       labels:
-        app: numpy-api
-        runtime.example.com/line: python-3.14
+        app: igbinary-api
+        runtime.example.com/line: php-8.5
     spec:
       securityContext:
         runAsNonRoot: true
@@ -29,13 +29,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: app
-          image: python-runtime   # placeholder, replaced by the platform
-          command: ["python", "/app/main.py"]
-          env:
-            - name: PYTHONPATH
-              value: /app/deps
-            - name: PYTHONDONTWRITEBYTECODE
-              value: "1"
+          image: platform-runtime   # placeholder, replaced by the platform
+          command: ["php", "-d", "extension=/app/ext/igbinary.so", "-S", "0.0.0.0:8080", "-t", "/app"]
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -54,4 +49,4 @@ spec:
       volumes:
         - name: app
           image:
-            reference: numpy-api
+            reference: igbinary-api

@@ -6,17 +6,17 @@
   "prHourlyLimit": 0,
   "enabledManagers": [
     "custom.regex",
-    "pip_requirements"
+    "composer"
   ],
   "customManagers": [
     {
       "customType": "regex",
-      "description": "TrueSource runtime lines. The file keeps the Harbor proxy-cache path the cluster pulls from; Renovate looks the tag up on Broadcom's registry directly (every release, not only what Harbor has cached) and rewrites only the tag and digest. Tags are <python>-photon-5-r<build>; a higher build is an image rebuild on the same Python.",
+      "description": "TrueSource runtime lines. The file keeps the Harbor proxy-cache path the cluster pulls from; Renovate looks the tag up on Broadcom's registry directly (every release, not only what Harbor has cached) and rewrites only the tag and digest. Tags are <version>-photon-5-r<build>; a higher build is an image rebuild on the same language version.",
       "managerFilePatterns": [
         "/^pipeline/platform/runtimes\\.yaml$/"
       ],
       "matchStrings": [
-        "\\s(?<line>python-\\d+\\.\\d+): (?<depName>[^\\s@]+/photon-5/python):(?<currentValue>[^\\s@:]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+        "\\s(?<line>[a-z]+-\\d+\\.\\d+): (?<depName>[^\\s@]+/photon-5/[a-z-]+):(?<currentValue>[^\\s@:]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
       ],
       "datasourceTemplate": "docker",
       "versioningTemplate": "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)-(?<compatibility>photon-5)-r(?<build>\\d+)$",
@@ -60,7 +60,7 @@
     {
       "description": "App dependencies: the app team reviews these; a merge rebuilds the app volume.",
       "matchManagers": [
-        "pip_requirements"
+        "composer"
       ],
       "automerge": false
     }

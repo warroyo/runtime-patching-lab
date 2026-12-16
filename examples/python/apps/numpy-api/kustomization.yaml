@@ -4,7 +4,7 @@ namespace: demo-ns
 resources:
   - deployment.yaml
 # The app team pins its own app volume (CI updates this digest).
-# The runtime image (python-runtime) is set by the platform's ApplicationSet.
+# The runtime image (platform-runtime) is set by the platform's ApplicationSet.
 images:
   - name: numpy-api
     newName: ghcr.io/warroyo/runtime-patching-lab/numpy-api
