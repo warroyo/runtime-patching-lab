@@ -63,6 +63,16 @@
         "composer"
       ],
       "automerge": false
+    },
+    {
+      "description": "An app's \"php\" constraint in composer.json follows its runtime line, which the platform owns. A new minor is a new line, not a Composer bump.",
+      "matchManagers": [
+        "composer"
+      ],
+      "matchDepNames": [
+        "php"
+      ],
+      "enabled": false
     }
   ],
   "platformAutomerge": false
