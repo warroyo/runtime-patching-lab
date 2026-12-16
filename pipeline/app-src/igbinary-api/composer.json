@@ -3,7 +3,7 @@
     "description": "App volume with Composer dependencies and a native extension.",
     "type": "project",
     "require": {
-        "php": "~8.5.0",
+        "php": "~8.6.0",
         "guzzlehttp/psr7": "^2.7"
     },
     "config": {
