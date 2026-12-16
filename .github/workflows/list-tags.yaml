@@ -1,0 +1,23 @@
+# Lists the tags of a TrueSource repo on Broadcom's registry. The Harbor proxy
+# cache can only answer for tags you already know, so use this to find them.
+name: list-tags
+on:
+  workflow_dispatch:
+    inputs:
+      repo:
+        description: Repository path on the registry
+        default: containers/photon-5/php-fpm
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    steps:
+      - name: List tags
+        env:
+          U: ${{ secrets.BROADCOM_REGISTRY_USERNAME }}
+          T: ${{ secrets.BROADCOM_REGISTRY_TOKEN }}
+          REPO: ${{ inputs.repo }}
+        run: |
+          set -euo pipefail
+          R=tanzu-platform-content.packages.broadcom.com
+          url="https://$R/v2/$REPO/tags/list?n=1000"
+          curl -fsS -u "$U:$T" "$url" | jq -r '.tags[]' | sort -V
