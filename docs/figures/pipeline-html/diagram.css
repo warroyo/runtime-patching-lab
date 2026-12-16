@@ -1,0 +1,113 @@
+/* Pipeline diagram for the post. Colors come from the Blowfish scheme's
+   variables (hevmind); the fallbacks are the same values, for previews. */
+.rpd {
+  --rpd-ink: rgb(var(--color-neutral-900, 17, 17, 17));
+  --rpd-ink-soft: rgb(var(--color-neutral-800, 42, 42, 40));
+  --rpd-muted: rgb(var(--color-neutral-500, 107, 107, 102));
+  --rpd-rule: rgb(var(--color-neutral-200, 232, 229, 220));
+  --rpd-line: rgb(var(--color-neutral-300, 210, 206, 196));
+  --rpd-warm: rgb(var(--color-neutral-50, 246, 243, 235));
+  --rpd-signal: rgb(var(--color-primary-500, 226, 88, 34));
+  --rpd-signal-ink: rgb(var(--color-primary-700, 158, 56, 22));
+  --rpd-signal-tint: rgb(var(--color-primary-50, 253, 238, 231));
+  --rpd-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  max-width: 760px;
+  margin: 2.25rem auto;
+  font-size: 14px;
+  line-height: 1.35;
+  color: var(--rpd-ink);
+}
+.rpd * { box-sizing: border-box; }
+.rpd p { margin: 0; }
+
+/* the two paths, side by side */
+.rpd-paths { display: grid; grid-template-columns: 1fr 1fr; gap: 0 28px; }
+.rpd-lane { display: flex; flex-direction: column; align-items: stretch; }
+.rpd-label {
+  font-family: var(--rpd-mono); font-size: 11px; font-weight: 700;
+  letter-spacing: .12em; text-transform: uppercase; margin-bottom: 4px;
+}
+.rpd-sub { font-size: 12.5px; color: var(--rpd-muted); margin-bottom: 12px; }
+.rpd-platform .rpd-label { color: var(--rpd-signal); }
+.rpd-app .rpd-label { color: var(--rpd-ink-soft); }
+
+.rpd-node {
+  background: #fff; border-radius: 10px; padding: 12px 14px;
+  display: flex; flex-direction: column; gap: 2px; text-align: center;
+}
+.rpd-node b { font-size: 14.5px; font-weight: 600; }
+.rpd-node span { font-size: 12.5px; color: var(--rpd-muted); }
+.rpd-node code { font-family: var(--rpd-mono); font-size: 12px; background: none; padding: 0; }
+.rpd-node code::before, .rpd-node code::after { content: none; }
+.rpd-platform .rpd-node { border: 1.5px solid var(--rpd-signal); }
+.rpd-app .rpd-node { border: 1.25px solid var(--rpd-ink-soft); }
+.rpd-platform .rpd-key { background: var(--rpd-signal-tint); }
+.rpd-platform .rpd-key code { color: var(--rpd-signal-ink); }
+.rpd-app .rpd-key { background: var(--rpd-warm); }
+
+/* downward arrow with a label beside it */
+.rpd-arrow { position: relative; height: 38px; --c: var(--rpd-ink-soft); }
+.rpd-platform .rpd-arrow, .rpd-arrow.rpd-sig { --c: var(--rpd-signal); }
+.rpd-arrow::before {
+  content: ""; position: absolute; left: 50%; top: 0; bottom: 8px;
+  border-left: 2px solid var(--c); transform: translateX(-1px);
+}
+.rpd-app .rpd-arrow::before { border-left: 1.5px dashed var(--c); }
+.rpd-arrow::after {
+  content: ""; position: absolute; left: 50%; bottom: 0; transform: translateX(-50%);
+  border-top: 9px solid var(--c); border-left: 5.5px solid transparent; border-right: 5.5px solid transparent;
+}
+.rpd-arrow i {
+  position: absolute; left: calc(50% + 12px); top: 50%; transform: translateY(-58%);
+  font-style: normal; font-size: 12px; color: var(--rpd-muted); white-space: nowrap;
+}
+.rpd-arrow.rpd-tall { height: 44px; }
+
+/* where the paths meet */
+.rpd-argo {
+  border: 1.5px solid var(--rpd-ink); border-radius: 10px; background: #fff;
+  padding: 12px 16px; display: flex; align-items: center; justify-content: center;
+  gap: 8px 14px; flex-wrap: wrap; text-align: center;
+}
+.rpd-argo b { font-size: 15px; font-weight: 600; }
+.rpd-argo span { font-size: 12.5px; color: var(--rpd-muted); }
+.rpd-argo em { font-style: normal; font-size: 13px; color: var(--rpd-ink-soft); }
+.rpd-argo .rpd-sep { width: 1px; height: 18px; background: var(--rpd-line); }
+
+/* cluster */
+.rpd-cluster {
+  background: var(--rpd-warm); border: 1.25px solid var(--rpd-line); border-radius: 14px;
+  padding: 12px 14px 14px;
+}
+.rpd-cluster > .rpd-label { color: var(--rpd-ink-soft); margin-bottom: 10px; }
+.rpd-pods { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.rpd-pod { background: #fff; border: 1px solid var(--rpd-line); border-radius: 9px; padding: 8px 10px 10px; }
+.rpd-pod > b { display: block; font-size: 12.5px; font-weight: 600; margin-bottom: 6px; }
+.rpd-layer {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 6px;
+  border-radius: 6px; padding: 5px 9px; font-size: 12px;
+}
+.rpd-layer small { font-family: var(--rpd-mono); font-size: 10.5px; }
+.rpd-rt { background: var(--rpd-signal-tint); border: 1.25px solid var(--rpd-signal); color: var(--rpd-signal-ink); }
+.rpd-vol { margin-top: 5px; border: 1.25px dashed var(--rpd-ink-soft); color: var(--rpd-ink-soft); }
+.rpd-vol small { color: var(--rpd-muted); }
+
+/* the result of each path, under its column */
+.rpd-take { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 28px; margin-top: 18px;
+  padding-top: 14px; border-top: 1px solid var(--rpd-rule); font-size: 13.5px; }
+.rpd-take div { display: flex; gap: 9px; align-items: baseline; }
+.rpd-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; transform: translateY(1px); }
+.rpd-dot.rpd-sig { background: var(--rpd-signal); }
+.rpd-dot.rpd-ink { border: 1.75px solid var(--rpd-ink-soft); }
+.rpd-narrow { display: none; }
+.rpd figcaption { margin-top: 12px; font-size: 13px; color: var(--rpd-muted); text-align: center; }
+
+@media (max-width: 560px) {
+  .rpd-paths, .rpd-take { grid-template-columns: 1fr; }
+  .rpd-app { margin-top: 22px; }
+  .rpd-pods { grid-template-columns: 1fr; }
+  /* stacked, the platform's last arrow would point into the app lane */
+  .rpd-platform .rpd-arrow.rpd-tall { display: none; }
+  .rpd-argo .rpd-sep { display: none; }
+  .rpd-argo .rpd-narrow { display: block; width: 100%; font-size: 12px; }
+}

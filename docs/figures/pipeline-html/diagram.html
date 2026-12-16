@@ -1,0 +1,51 @@
+<figure class="rpd" role="group" aria-label="Two paths into the cluster. A runtime patch: TrueSource publishes it, Renovate opens one signed pull request to the runtime pointer, and Argo CD sets it on every app. An app change: CI builds one app volume and changes one app. Every Pod runs the shared runtime image with its own app volume at /app.">
+  <div class="rpd-paths">
+    <div class="rpd-lane rpd-platform">
+      <p class="rpd-label">Platform</p>
+      <p class="rpd-sub">a runtime patch</p>
+      <div class="rpd-node"><b>TrueSource</b><span>signed runtime images</span></div>
+      <div class="rpd-arrow"><i>new patch</i></div>
+      <div class="rpd-node"><b>Renovate</b><span>one PR, signature verified</span></div>
+      <div class="rpd-arrow"><i>merge</i></div>
+      <div class="rpd-node rpd-key"><b>Runtime pointer</b><code>line: image@digest</code></div>
+      <div class="rpd-arrow rpd-tall"><i>one commit</i></div>
+    </div>
+    <div class="rpd-lane rpd-app">
+      <p class="rpd-label">App team</p>
+      <p class="rpd-sub">a code or dependency change</p>
+      <div class="rpd-node"><b>App repo</b><span>code + dependencies</span></div>
+      <div class="rpd-arrow"><i>push</i></div>
+      <div class="rpd-node"><b>CI</b><span>builds one app volume</span></div>
+      <div class="rpd-arrow"><i>new digest</i></div>
+      <div class="rpd-node rpd-key"><b>App manifest</b><code>line + volume digest</code></div>
+      <div class="rpd-arrow rpd-tall"><i>one app</i></div>
+    </div>
+  </div>
+
+  <div class="rpd-argo">
+    <b>Argo CD</b><span>ApplicationSet</span><span class="rpd-sep"></span>
+    <em>sets each app's runtime from its line, then syncs</em>
+    <span class="rpd-narrow">reads the runtime pointer and every app manifest</span>
+  </div>
+  <div class="rpd-arrow rpd-tall"></div>
+
+  <div class="rpd-cluster">
+    <p class="rpd-label">VKS cluster</p>
+    <div class="rpd-pods">
+      <div class="rpd-pod"><b>Pod · app-a</b>
+        <div class="rpd-layer rpd-rt">runtime image<small>shared</small></div>
+        <div class="rpd-layer rpd-vol">app volume<small>/app</small></div></div>
+      <div class="rpd-pod"><b>Pod · app-b</b>
+        <div class="rpd-layer rpd-rt">runtime image<small>shared</small></div>
+        <div class="rpd-layer rpd-vol">app volume<small>/app</small></div></div>
+      <div class="rpd-pod"><b>Pod · app-n</b>
+        <div class="rpd-layer rpd-rt">runtime image<small>shared</small></div>
+        <div class="rpd-layer rpd-vol">app volume<small>/app</small></div></div>
+    </div>
+  </div>
+
+  <div class="rpd-take">
+    <div><span class="rpd-dot rpd-sig"></span><span><b>Runtime CVE:</b> 1 PR, 0 app builds, every app patched</span></div>
+    <div><span class="rpd-dot rpd-ink"></span><span><b>App change:</b> 1 build, 1 app, the runtime untouched</span></div>
+  </div>
+</figure>
