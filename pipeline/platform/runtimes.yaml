@@ -12,4 +12,4 @@ metadata:
   name: platform-runtimes
   namespace: platform-runtimes
 data:
-  php-8.5: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/php-fpm:8.5.13-photon-5-r9@sha256:366a5f5972007e075ac58b4d494a69d5a4c832826fe5ca0894077a5cb93e539c
+  php-8.5: depot.kube-system.svc/tanzu-platform-content/containers/photon-5/php-fpm:8.5.11-photon-5-r4@sha256:8304b57fe068b1d24f7b799cbaa6ba640d65de30d75f564d622516acbd12c092
