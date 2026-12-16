@@ -8,4 +8,4 @@ resources:
 images:
   - name: hello
     newName: ghcr.io/warroyo/runtime-patching-lab/hello
-    digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
+    digest: sha256:07a9cbe484c8ad74f213c836a58581adb529a1a23595674411baddf9d82b1b4b
