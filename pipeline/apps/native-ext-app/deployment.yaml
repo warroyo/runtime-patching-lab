@@ -1,7 +1,7 @@
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: igbinary-api
+  name: native-ext-app
   labels:
     runtime.example.com/line: php-8.5
 spec:
@@ -15,11 +15,11 @@ spec:
       maxSurge: 1
   selector:
     matchLabels:
-      app: igbinary-api
+      app: native-ext-app
   template:
     metadata:
       labels:
-        app: igbinary-api
+        app: native-ext-app
         runtime.example.com/line: php-8.5
     spec:
       securityContext:
@@ -49,4 +49,4 @@ spec:
       volumes:
         - name: app
           image:
-            reference: igbinary-api
+            reference: native-ext-app

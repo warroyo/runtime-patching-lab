@@ -1,5 +1,5 @@
 {
-    "name": "runtime-patching-lab/igbinary-api",
+    "name": "runtime-patching-lab/native-ext-app",
     "description": "App volume with Composer dependencies and a native extension.",
     "type": "project",
     "require": {

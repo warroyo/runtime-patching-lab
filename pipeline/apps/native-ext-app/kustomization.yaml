@@ -6,6 +6,6 @@ resources:
 # The app team pins its own app volume (CI updates this digest).
 # The runtime image (platform-runtime) is set by the platform's ApplicationSet.
 images:
-  - name: igbinary-api
-    newName: ghcr.io/warroyo/runtime-patching-lab/igbinary-api
+  - name: native-ext-app
+    newName: ghcr.io/warroyo/runtime-patching-lab/native-ext-app
     digest: sha256:f66628f2cebb028d4cc9c979f2ce5cdac5d7eb6b088ed55937a3a9db9523887b

@@ -15,7 +15,7 @@ preg_match('#\S*igbinary\.so#', file_get_contents('/proc/self/maps'), $so);
 
 header('Content-Type: text/plain');
 echo Utils::streamFor(sprintf(
-    "igbinary-api on PHP %s: igbinary %s (%s, round trip %s), guzzlehttp/psr7 %s\n",
+    "native-ext-app on PHP %s: igbinary %s (%s, round trip %s), guzzlehttp/psr7 %s\n",
     PHP_VERSION,
     $ext->getVersion(),
     $so[0] ?? '?',
