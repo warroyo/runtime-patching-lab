@@ -8,4 +8,4 @@ The post's "pipeline in one picture" figure, as HTML and CSS instead of an image
   variables, with the same values as fallbacks.
 - `preview.html`: opens the figure on its own, for checking. `preview.png` is a render.
 
-Two columns on wide screens; one column below 560px.
+Two columns at every width; below 560px the columns get compact so the two paths stay side by side (`preview-mobile.png`).

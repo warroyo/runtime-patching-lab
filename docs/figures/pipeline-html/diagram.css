@@ -103,11 +103,18 @@
 .rpd figcaption { margin-top: 12px; font-size: 13px; color: var(--rpd-muted); text-align: center; }
 
 @media (max-width: 560px) {
-  .rpd-paths, .rpd-take { grid-template-columns: 1fr; }
-  .rpd-app { margin-top: 22px; }
+  /* keep the two paths side by side: stacked, they read as one path */
+  .rpd { font-size: 13px; }
+  .rpd-paths { gap: 0 10px; }
+  .rpd-label { font-size: 10px; letter-spacing: .08em; }
+  .rpd-sub { font-size: 11.5px; margin-bottom: 8px; min-height: 2.7em; }
+  .rpd-node { padding: 8px 6px; border-radius: 8px; }
+  .rpd-node b { font-size: 13px; }
+  .rpd-node span { font-size: 11px; }
+  .rpd-node code { font-size: 9.5px; overflow-wrap: anywhere; }
+  .rpd-arrow { height: 32px; }
+  .rpd-arrow i { left: calc(50% + 7px); font-size: 10.5px; }
+  .rpd-take { grid-template-columns: 1fr; }
   .rpd-pods { grid-template-columns: 1fr; }
-  /* stacked, the platform's last arrow would point into the app lane */
-  .rpd-platform .rpd-arrow.rpd-tall { display: none; }
   .rpd-argo .rpd-sep { display: none; }
-  .rpd-argo .rpd-narrow { display: block; width: 100%; font-size: 12px; }
 }
