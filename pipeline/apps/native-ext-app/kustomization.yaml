@@ -8,4 +8,4 @@ resources:
 images:
   - name: native-ext-app
     newName: ghcr.io/warroyo/runtime-patching-lab/native-ext-app
-    digest: sha256:f66628f2cebb028d4cc9c979f2ce5cdac5d7eb6b088ed55937a3a9db9523887b
+    digest: sha256:d8cfe68332dc32cd605848ccb5933fba2e557172fd01357ba17eb6e327ec739b
